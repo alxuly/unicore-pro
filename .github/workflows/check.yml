@@ -13,6 +13,8 @@ jobs:
         with: { node-version: 22 }
       - uses: dtolnay/rust-toolchain@stable
       - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.13' }
       - run: npm ci
       - run: npx svelte-check --tsconfig ./tsconfig.json --threshold error
       - run: npm run build
