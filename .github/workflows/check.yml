@@ -18,6 +18,9 @@ jobs:
       - run: npm ci
       - run: npx svelte-check --tsconfig ./tsconfig.json --threshold error
       - run: npm run build
+      - name: Nothing of the private edition in the window's bundle
+        run: |
+          if grep -rIilE 'heretic|ipados|\bios\b|iphone|\bipad\b' dist; then echo 'the bundle names what the open edition does not have'; exit 1; fi
       - name: The engine
         run: |
           python3 scripts/sync_core.py --wheel
