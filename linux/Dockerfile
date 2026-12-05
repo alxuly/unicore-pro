@@ -7,7 +7,7 @@ RUN apk add --no-cache openrc alpine-base agetty alpine-conf linux-$KERNEL linux
       python3 py3-pip py3-pillow git openssh-client ca-certificates curl bash less ncurses
 
 # the engine's pure-Python libraries (the engine itself comes in from the app, /mnt/app)
-RUN pip install --no-cache-dir --break-system-packages "typer>=0.12" "rich>=13.7" "questionary>=2.0" \
+RUN pip install --no-cache-dir --break-system-packages "typer>=0.12,<0.29" "rich>=13.7" "questionary>=2.0" \
       "prompt-toolkit>=3.0.43,<4" "httpx>=0.27" "tomli-w>=1.0" "wcwidth>=0.2.13,<0.9"
 
 RUN sed -i 's/getty 38400 tty1/agetty --autologin root tty1 linux/' /etc/inittab
