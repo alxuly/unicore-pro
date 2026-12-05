@@ -1,0 +1,36 @@
+# Every push: the window type-checks and builds, the engine's modules import, the app's Rust compiles. Free on a
+# public repository.
+name: check
+on: [push, pull_request]
+
+jobs:
+  check:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: astral-sh/setup-uv@v6
+      - run: npm ci
+      - run: npx svelte-check --tsconfig ./tsconfig.json --threshold error
+      - run: npm run build
+      - name: The engine
+        run: |
+          python3 scripts/sync_core.py --wheel
+          python3 -m venv /tmp/engine && /tmp/engine/bin/pip install -q src-tauri/resources/backend/*.whl
+          /tmp/engine/bin/python - <<'PY'
+          import importlib, pkgutil, unicore
+          bad = []
+          for module in pkgutil.iter_modules(unicore.__path__):
+              if module.name == '__main__':
+                  continue
+              try:
+                  importlib.import_module('unicore.' + module.name)
+              except Exception as exc:
+                  bad.append(module.name + ': ' + repr(exc))
+          print('\n'.join(bad) or 'all engine modules import')
+          raise SystemExit(1 if bad else 0)
+          PY
+      - run: cargo check --manifest-path src-tauri/Cargo.toml

@@ -1,0 +1,165 @@
+/* ───────────────────────── the look: «Системный» (default) ─────────────────────────
+   The window as a part of the Apple system: the system font, Apple's system colours (theme «Системная», lib/theme.ts),
+   a translucent source-list sidebar, a unified toolbar, hairline separators, segmented controls, switches, push
+   buttons, grouped inset lists in windows and sheets. Everything here is scoped to [data-look='system'], so
+   «Стекло» and «Классика» stay exactly as they were. On Windows and Linux the same shapes with that system's font. */
+
+:root[data-look='system'] {
+  --sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI Variable Text', 'Segoe UI', system-ui, 'Helvetica Neue', 'Cantarell', sans-serif;
+  --mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, 'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace;
+  --gap: 0px; --r-pane: 0px; --r-bar: 0px; --r-card: 10px; --bar-h: 52px;
+  --grouped: var(--bg-deep); --fill: var(--hover); --fill-2: var(--hover);
+}
+:root[data-look='system'] body { font-family: var(--sans); letter-spacing: -0.006em; background: var(--bg); -webkit-font-smoothing: antialiased; }
+:root[data-look='system'] ::selection { background: var(--accent-soft); }
+:root[data-look='system'] :focus-visible { outline: 3px solid var(--accent-line) !important; outline-offset: 1px; }
+/* the message field draws its focus on its rounded box (Composer .box:focus-within), not as a square inside it */
+:root[data-look='system'] .box textarea:focus-visible { outline: none !important; }
+:root[data-look='system'] ::-webkit-scrollbar { width: 8px; height: 8px; }
+:root[data-look='system'] ::-webkit-scrollbar-thumb { background: var(--fill); border: 2px solid transparent; background-clip: content-box; border-radius: 8px; }
+:root[data-look='system'][data-phone='yes'] { --font-size: 16px; }
+
+/* ── sidebar: a source list ── */
+:root[data-look='system'] .side.glass, :root[data-look='system'] aside.side {
+  background: rgb(var(--deep-rgb) / 0.86); -webkit-backdrop-filter: blur(40px) saturate(180%); backdrop-filter: blur(40px) saturate(180%);
+  border: 0; border-right: 0.5px solid var(--border-strong); border-radius: 0; box-shadow: none;
+}
+:root[data-look='system'] .side .brand { font-family: var(--sans); font-weight: 650; font-size: 0.98em; color: var(--text); letter-spacing: -0.01em; }
+:root[data-look='system'] .side .brand span { background: var(--fill); color: var(--text-2); text-transform: none; letter-spacing: 0; font-weight: 600; border-radius: 5px; }
+:root[data-look='system'] .side .new { border: 0; background: transparent; color: var(--text); padding: 6px 10px; border-radius: 6px; margin: 2px 8px 6px; }
+:root[data-look='system'] .side .new svg { color: var(--accent); }
+:root[data-look='system'] .side .new:hover { background: var(--hover); }
+:root[data-look='system'] .side .search { background: var(--fill); border-radius: 7px; padding: 4px 8px; margin: 0 10px 10px; }
+:root[data-look='system'] .side .session { color: var(--text); border-radius: 6px; padding: 5px 10px 5px 30px; }
+:root[data-look='system'] .side .session.on { background: var(--active); color: var(--text); font-weight: 500; }
+:root[data-look='system'] .side .session:hover:not(.on) { background: var(--hover); }
+:root[data-look='system'] .side .when { color: var(--dim); font-weight: 600; font-size: 0.78em; letter-spacing: 0; text-transform: none; }
+:root[data-look='system'] .side .project-row, :root[data-look='system'] .side .project-line { border-radius: 6px; }
+:root[data-look='system'] .side .foot { border-top: 0.5px solid var(--border); }
+:root[data-look='system'] .side .foot-btn { border-radius: 6px; color: var(--text-2); }
+:root[data-look='system'] .side .other { border: 0; background: var(--fill-2); border-radius: 8px; }
+
+/* ── the unified toolbar ── */
+:root[data-look='system'] header.bar, :root[data-look='system'] .bar.glass {
+  background: rgb(var(--bg-rgb) / 0.78); -webkit-backdrop-filter: blur(24px) saturate(180%); backdrop-filter: blur(24px) saturate(180%);
+  border: 0; border-bottom: 0.5px solid var(--border); border-radius: 0; box-shadow: none;
+}
+:root[data-look='system'] .bar .title { font-weight: 650; }
+:root[data-look='system'] .bar .model { border: 0; background: var(--fill); border-radius: 7px; padding: 4px 10px; }
+:root[data-look='system'] .bar .model:hover { background: var(--active); }
+:root[data-look='system'] .bar .chip { border: 0; background: var(--fill); border-radius: 6px; color: var(--text-2); }
+:root[data-look='system'] .icon-btn { border-radius: 7px; }
+
+/* ── the conversation ── */
+:root[data-look='system'] .user .bubble, :root[data-look='system'][data-scheme] .user .bubble.glass-tile { background: var(--accent); color: rgb(255 255 255); border: 0; border-radius: 19px; padding: 8px 14px; }
+:root[data-look='system'] .bubble ::selection { background: rgb(255 255 255 / 0.35); }
+:root[data-look='system'] .glass-tile, :root[data-look='system'] .step.glass-tile, :root[data-look='system'] .notice {
+  background: var(--surface-2); border: 0; box-shadow: none; border-radius: 12px;
+}
+:root[data-look='system'][data-scheme='light'] .glass-tile, :root[data-look='system'][data-scheme='light'] .step { background: rgb(118 118 128 / 0.08); }
+:root[data-look='system'] .md .code { border: 0.5px solid var(--border); border-radius: 10px; background: var(--bg-deep); }
+:root[data-look='system'] .md .code-head { background: transparent; border-bottom: 0.5px solid var(--border); }
+:root[data-look='system'] .md code { border-radius: 5px; }
+:root[data-look='system'] .md table { border-width: 0.5px; }
+:root[data-look='system'] .md th, :root[data-look='system'] .md td { border-bottom-width: 0.5px; }
+:root[data-look='system'] .md th + th, :root[data-look='system'] .md td + td { border-left-width: 0.5px; }
+:root[data-look='system'] .md blockquote { border-left-color: var(--border-strong); }
+
+/* ── the input: a rounded field, the send button an accent circle ── */
+:root[data-look='system'] .wrap { background: linear-gradient(to bottom, rgb(var(--bg-rgb) / 0), var(--bg) 30px); }
+:root[data-look='system'] .box {
+  border: 0.5px solid var(--border-strong); background: var(--surface); border-radius: 20px;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 6px 20px rgb(0 0 0 / 0.07);
+}
+:root[data-look='system'][data-scheme='dark'] .box { background: var(--surface); box-shadow: 0 0 0 0.5px rgb(255 255 255 / 0.05), 0 8px 26px rgb(0 0 0 / 0.4); }
+:root[data-look='system'] .box:focus-within { border-color: var(--accent-line); box-shadow: 0 0 0 3.5px var(--accent-soft), 0 6px 20px rgb(0 0 0 / 0.07); }
+:root[data-look='system'] .send, :root[data-look='system'] .stop { border-radius: 99px; }
+:root[data-look='system'] .send:not(:disabled) { background: var(--accent); color: rgb(255 255 255); box-shadow: none; }
+:root[data-look='system'] .menu.glass, :root[data-look='system'] .menu {
+  background: var(--surface); border: 0.5px solid var(--border-strong); border-radius: 12px; box-shadow: var(--shadow);
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+:root[data-look='system'] .q { border: 0; background: var(--fill-2); border-radius: 10px; }
+:root[data-look='system'] .pill { border-radius: 6px; }
+
+/* segmented controls (modes, settings): the selected segment is a raised plate */
+:root[data-look='system'] .seg { background: var(--fill); border-radius: 8px; padding: 2px; gap: 0; }
+:root[data-look='system'] .seg button { border-radius: 6px; color: var(--text); }
+:root[data-look='system'] .seg button.on { background: var(--surface); color: var(--text); font-weight: 550; box-shadow: 0 1px 2px rgb(0 0 0 / 0.12), 0 0 0 0.5px rgb(0 0 0 / 0.04); }
+:root[data-look='system'][data-scheme='dark'] .seg button.on { background: rgb(255 255 255 / 0.2); box-shadow: 0 1px 2px rgb(0 0 0 / 0.3); }
+
+/* ── windows and sheets ── */
+:root[data-look='system'] .veil { background: rgb(0 0 0 / 0.22); -webkit-backdrop-filter: none; backdrop-filter: none; }
+:root[data-look='system'] .card.glass, :root[data-look='system'] .veil .card {
+  background: var(--grouped); border: 0.5px solid var(--border-strong); border-radius: 12px; box-shadow: var(--shadow);
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+:root[data-look='system'] .card .head { border-bottom: 0.5px solid var(--border); background: var(--grouped); }
+:root[data-look='system'] .card h2 { font-weight: 700; letter-spacing: -0.015em; }
+:root[data-look='system'] .card h4 { color: var(--dim); font-weight: 500; font-size: 0.82em; margin: 20px 4px 6px; text-transform: none; letter-spacing: 0; }
+:root[data-look='system'] .tabs { background: var(--fill); border-radius: 8px; padding: 2px; gap: 0; }
+:root[data-look='system'] .tabs button { border-radius: 6px; color: var(--text); }
+:root[data-look='system'] .tabs button.on { background: var(--surface); box-shadow: 0 1px 2px rgb(0 0 0 / 0.12); }
+:root[data-look='system'][data-scheme='dark'] .tabs button.on { background: rgb(255 255 255 / 0.2); }
+
+/* grouped inset lists: a run of rows is one rounded plate, rows split by hairlines */
+:root[data-look='system'] .card .rows { gap: 0; }
+:root[data-look='system'] .card .line:not(.info) { background: var(--surface); padding: 9px 14px; border-bottom: 0.5px solid var(--border); }
+:root[data-look='system'] .card .line:not(.info):not(.line:not(.info) + .line) { border-top-left-radius: 10px; border-top-right-radius: 10px; }
+:root[data-look='system'] .card .line:not(.info):not(:has(+ .line:not(.info))) { border-bottom-left-radius: 10px; border-bottom-right-radius: 10px; border-bottom-color: transparent; }
+:root[data-look='system'] .card .line.info { padding: 6px 4px; }
+:root[data-look='system'] .card .line small { color: var(--dim); }
+
+/* push buttons */
+:root[data-look='system'] .open, :root[data-look='system'] .card button.second {
+  border: 0.5px solid var(--border-strong); background: var(--surface); border-radius: 6px; color: var(--text);
+  box-shadow: 0 0.5px 1px rgb(0 0 0 / 0.08); padding: 4px 12px;
+}
+:root[data-look='system'][data-scheme='dark'] .open { background: rgb(255 255 255 / 0.12); border-color: rgb(255 255 255 / 0.08); }
+:root[data-look='system'] .open.primary, :root[data-look='system'] .primary {
+  background: var(--accent); color: rgb(255 255 255); border-color: transparent; border-radius: 8px; box-shadow: none;
+}
+
+/* switches instead of check boxes */
+:root[data-look='system'] input[type='checkbox'] {
+  appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 38px; height: 22px; margin: 0;
+  border-radius: 11px; background: var(--fill); cursor: pointer; transition: background 0.18s;
+}
+:root[data-look='system'] input[type='checkbox']::after {
+  content: ''; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.25), 0 0 0 0.5px rgb(0 0 0 / 0.04); transition: transform 0.18s;
+}
+:root[data-look='system'] input[type='checkbox']:checked { background: var(--green); }
+:root[data-look='system'] input[type='checkbox']:checked::after { transform: translateX(16px); }
+:root[data-look='system'] input[type='checkbox']:disabled { opacity: 0.45; cursor: default; }
+:root[data-look='system'] input[type='range'] { accent-color: var(--accent); }
+:root[data-look='system'] input[type='text'], :root[data-look='system'] input:not([type]), :root[data-look='system'] select, :root[data-look='system'] .card textarea {
+  border-radius: 7px;
+}
+
+/* toasts and the switching card: system notifications */
+:root[data-look='system'] .toast { background: rgb(var(--surface-rgb) / 0.92); -webkit-backdrop-filter: blur(30px) saturate(180%); backdrop-filter: blur(30px) saturate(180%);
+  border: 0.5px solid var(--border-strong); border-radius: 12px; box-shadow: var(--shadow); }
+:root[data-look='system'] .toast.error { color: var(--text); border-color: var(--border-strong); box-shadow: inset 3px 0 0 var(--red), var(--shadow); }
+:root[data-look='system'] .switch-card { border: 0.5px solid var(--border-strong); border-radius: 12px; }
+:root[data-look='system'] .spin { border-color: var(--fill); border-top-color: var(--dim); }
+
+/* the start screen and the pairing card */
+:root[data-look='system'] .welcome .card, :root[data-look='system'] .pair .card { border: 0.5px solid var(--border-strong); border-radius: 14px; box-shadow: var(--shadow); background: var(--surface); }
+
+/* ── the phone ── */
+:root[data-look='system'][data-phone='yes'] .shell.phone { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+:root[data-look='system'][data-phone='yes'] .shell.phone main { height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+:root[data-look='system'][data-phone='yes'] .shell.phone .side { top: 0; bottom: 0; left: 0; width: min(86vw, 340px); padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom);
+  border-radius: 0 14px 14px 0; box-shadow: 0 0 40px rgb(0 0 0 / 0.3); background: rgb(var(--deep-rgb) / 0.94); }
+:root[data-look='system'][data-phone='yes'] .bar .title { font-size: 1.02em; }
+:root[data-look='system'][data-phone='yes'] .box { border-radius: 22px; }
+:root[data-look='system'][data-phone='yes'] .veil .card { border-radius: 12px 12px 0 0; border-bottom: 0; }
+:root[data-look='system'][data-phone='yes'] .veil .card::before { content: ''; display: block; width: 36px; height: 5px; border-radius: 3px; background: var(--fill); margin: 6px auto 0; flex: none; }
+:root[data-look='system'][data-phone='yes'] .sheet-close { color: var(--accent); font-weight: 600; background: transparent; border: 0; }
+:root[data-look='system'][data-phone='yes'] .card .line:not(.info) { padding: 11px 16px; }
+:root[data-phone='yes'] .card .line { flex-wrap: wrap; row-gap: 8px; }
+:root[data-phone='yes'] .card .line > span:first-child { flex: 1 1 210px; }
+:root[data-phone='yes'] .card .tabs { overflow-x: auto; scrollbar-width: none; max-width: 100%; }
+:root[data-phone='yes'] .card .tabs::-webkit-scrollbar { display: none; }
+:root[data-phone='yes'] .card .tabs button { flex: none; }

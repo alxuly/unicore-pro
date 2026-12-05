@@ -1,0 +1,90 @@
+# unicore pro: installers for macOS (Apple Silicon), Windows and Linux on every tag v*. Free on a public repository.
+# The engine (engine/) is built into the app as a wheel; the same wheel goes out as core-v<version> so that the app
+# can take a newer engine without a new installer.
+name: release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: macos-latest, args: '--target aarch64-apple-darwin' }
+          - { platform: ubuntu-22.04, args: '' }
+          - { platform: windows-latest, args: '' }
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Linux libraries
+        if: matrix.platform == 'ubuntu-22.04'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin' || '' }}
+      - uses: astral-sh/setup-uv@v6
+      - run: npm ci
+      - name: The engine
+        shell: bash
+        run: npm run build && python3 scripts/sync_core.py --wheel
+      # Signed app updates only when the signing key is set (secret TAURI_SIGNING_PRIVATE_KEY, variable
+      # UPDATER_PUBKEY); without it the installers are the same, with no in-app app updates.
+      - name: Updater config
+        shell: bash
+        env:
+          SIGNING: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          PUBKEY: ${{ vars.UPDATER_PUBKEY }}
+        run: |
+          if [ -n "$SIGNING" ] && [ -n "$PUBKEY" ]; then
+            python3 -c "import json,os; json.dump({'bundle': {'createUpdaterArtifacts': True}, 'plugins': {'updater': {'pubkey': os.environ['PUBKEY'], 'endpoints': []}}}, open('src-tauri/tauri.updater.json', 'w'))"
+          else
+            echo '{}' > src-tauri/tauri.updater.json
+          fi
+      - name: The engine for the channel
+        if: matrix.platform == 'ubuntu-22.04'
+        uses: actions/upload-artifact@v4
+        with:
+          name: engine-wheel
+          path: src-tauri/resources/backend/
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          UNICORE_UPDATER_PUBKEY: ${{ vars.UPDATER_PUBKEY }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: 'unicore pro ${{ github.ref_name }}'
+          releaseBody: 'Установщики для macOS, Windows и Linux. Первый запуск ставит среду Python для движка (нужен Python 3.12–3.13).'
+          releaseDraft: false
+          args: ${{ matrix.args }} --config ${{ github.workspace }}/src-tauri/tauri.updater.json
+
+  engine:
+    # the engine alone, as core-v<version>: the app installs it on its next start (updates.rs)
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: engine-wheel, path: wheel }
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version="$(cat wheel/core-version.txt)"
+          wheel="$(ls wheel/*.whl | head -1)"
+          sha="$(sha256sum "$wheel" | cut -d' ' -f1)"
+          printf '{"version": "%s", "wheel": "%s", "sha256": "%s"}\n' "$version" "$(basename "$wheel")" "$sha" > core-latest.json
+          if gh release view "core-v$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "core-v$version is already out"
+          else
+            gh release create "core-v$version" --repo "$GITHUB_REPOSITORY" --title "Движок $version" \
+              --notes "Движок unicore pro $version: приложение поставит его при следующем запуске." "$wheel" core-latest.json
+          fi

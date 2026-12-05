@@ -1,0 +1,236 @@
+[
+ {
+  "name": "[unicore] (рекомендуем)",
+  "accent": "255;111;181",
+  "background": "21;11;34",
+  "text": "244;226;255",
+  "dim": "143;120;171",
+  "key": "unicore",
+  "light": false
+ },
+ {
+  "name": "Grey w/ White",
+  "accent": "255;255;255",
+  "background": "18;18;18",
+  "text": "238;238;238",
+  "dim": "158;158;158",
+  "key": "grey",
+  "light": false
+ },
+ {
+  "name": "Matrix",
+  "accent": "57;255;120",
+  "background": "6;18;12",
+  "text": "190;240;203",
+  "dim": "103;166;121",
+  "key": "matrix",
+  "light": false
+ },
+ {
+  "name": "Оникс · строгий, чёрный",
+  "accent": "132;140;150",
+  "background": "0;0;0",
+  "text": "214;217;221",
+  "dim": "128;134;141",
+  "key": "onyx",
+  "light": false
+ },
+ {
+  "name": "Графит · строгий",
+  "accent": "156;178;199",
+  "background": "29;31;35",
+  "text": "222;225;229",
+  "dim": "128;134;142",
+  "key": "graphite",
+  "light": false
+ },
+ {
+  "name": "Космос · мерцающие звёзды",
+  "accent": "152;128;255",
+  "background": "8;10;30",
+  "text": "222;228;255",
+  "dim": "112;120;168",
+  "key": "cosmos",
+  "light": false
+ },
+ {
+  "name": "Vaporwave · закат",
+  "accent": "255;113;206",
+  "background": "28;16;52",
+  "text": "255;233;250",
+  "dim": "150;128;196",
+  "key": "vaporwave",
+  "light": false
+ },
+ {
+  "name": "Блоки · трава и земля",
+  "accent": "106;190;48",
+  "background": "30;25;20",
+  "text": "232;224;204",
+  "dim": "146;126;100",
+  "key": "blocks",
+  "light": false
+ },
+ {
+  "name": "Радуга · анимация",
+  "accent": "255;110;199",
+  "background": "22;14;44",
+  "text": "246;242;255",
+  "dim": "150;140;190",
+  "key": "rainbow",
+  "light": false
+ },
+ {
+  "name": "Nord · северный",
+  "accent": "136;192;208",
+  "background": "46;52;64",
+  "text": "229;233;240",
+  "dim": "166;176;194",
+  "key": "nord",
+  "light": false
+ },
+ {
+  "name": "Дракула · ночной",
+  "accent": "189;147;249",
+  "background": "40;42;54",
+  "text": "248;248;242",
+  "dim": "145;155;200",
+  "key": "dracula",
+  "light": false
+ },
+ {
+  "name": "Solarized · тёмный",
+  "accent": "42;161;152",
+  "background": "0;43;54",
+  "text": "238;232;213",
+  "dim": "147;164;166",
+  "key": "solarized",
+  "light": false
+ },
+ {
+  "name": "Gruvbox · тёплый",
+  "accent": "250;189;47",
+  "background": "40;40;40",
+  "text": "235;219;178",
+  "dim": "168;153;132",
+  "key": "gruvbox",
+  "light": false
+ },
+ {
+  "name": "Токио · ночные огни",
+  "accent": "122;162;247",
+  "background": "26;27;38",
+  "text": "192;202;245",
+  "dim": "142;150;192",
+  "key": "tokyo",
+  "light": false
+ },
+ {
+  "name": "Мокко · мягкий",
+  "accent": "203;166;247",
+  "background": "30;30;46",
+  "text": "205;214;244",
+  "dim": "147;153;178",
+  "key": "mocha",
+  "light": false
+ },
+ {
+  "name": "Океан · глубина",
+  "accent": "64;196;255",
+  "background": "10;24;38",
+  "text": "214;234;248",
+  "dim": "112;145;170",
+  "key": "ocean",
+  "light": false
+ },
+ {
+  "name": "Лес · мох",
+  "accent": "143;201;104",
+  "background": "20;28;22",
+  "text": "222;232;214",
+  "dim": "132;152;124",
+  "key": "forest",
+  "light": false
+ },
+ {
+  "name": "Янтарь · ретро-монитор",
+  "accent": "255;176;0",
+  "background": "18;12;4",
+  "text": "255;204;120",
+  "dim": "180;132;60",
+  "key": "amber",
+  "light": false
+ },
+ {
+  "name": "Monokai · классика",
+  "accent": "166;226;46",
+  "background": "39;40;34",
+  "text": "248;248;242",
+  "dim": "160;160;140",
+  "key": "monokai",
+  "light": false
+ },
+ {
+  "name": "Красный на белом · светлая",
+  "accent": "196;18;48",
+  "background": "255;255;255",
+  "text": "24;18;20",
+  "dim": "102;94;96",
+  "key": "redwhite",
+  "light": true
+ },
+ {
+  "name": "Бургунди · вино",
+  "accent": "218;92;124",
+  "background": "30;10;16",
+  "text": "246;228;232",
+  "dim": "168;126;136",
+  "key": "burgundy",
+  "light": false
+ },
+ {
+  "name": "Бургунди на сливочном · светлая",
+  "accent": "128;0;32",
+  "background": "250;244;236",
+  "text": "38;14;20",
+  "dim": "110;86;92",
+  "key": "burgundy-cream",
+  "light": true
+ },
+ {
+  "name": "Сталь · металл",
+  "accent": "176;190;204",
+  "background": "22;25;29",
+  "text": "226;231;236",
+  "dim": "134;143;153",
+  "key": "steel",
+  "light": false
+ },
+ {
+  "name": "Золото · металл",
+  "accent": "214;175;55",
+  "background": "20;16;8",
+  "text": "242;234;212",
+  "dim": "164;148;110",
+  "key": "gold",
+  "light": false
+ },
+ {
+  "name": "Медь · металл",
+  "accent": "209;128;80",
+  "background": "24;16;12",
+  "text": "242;228;216",
+  "dim": "166;136;116",
+  "key": "copper",
+  "light": false
+ },
+ {
+  "name": "Хром · светлый металл",
+  "accent": "60;74;90",
+  "background": "232;235;239",
+  "text": "18;20;24",
+  "dim": "84;92;102",
+  "key": "chrome",
+  "light": true
+ }
+]

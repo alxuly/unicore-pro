@@ -1,0 +1,10 @@
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/gen/
+src-tauri/resources/backend/*.whl
+src-tauri/resources/backend/core-version.txt
+*.log
+src-tauri/tauri.updater.json
+scripts/__pycache__/
+private_keys/
