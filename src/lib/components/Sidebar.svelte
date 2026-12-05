@@ -1,7 +1,8 @@
 <script lang="ts">
   import { app, type Session } from '../store.svelte'
   import { pickFolder } from '../native'
-  import { phoneHome, toComputers } from '../api'
+  import { phoneHome, toComputers, toOther, inPhoneApp } from '../api'
+  import { EDITION, flavorName } from '../edition'
   import Icon from './Icon.svelte'
 
   let filter = $state('')
@@ -48,7 +49,7 @@
 <aside class="side glass">
   <div class="top">
     <!-- led from another device (`unicore remote`): which [unicore] of which computer this is -->
-    <div class="brand">[unicore]{#if app.state?.remote?.flavor !== 'unicore'}<span>pro</span>{/if}
+    <div class="brand">[unicore]{#if app.state?.remote?.flavor !== 'unicore'}<span>{EDITION.mark}</span>{/if}
       {#if app.state?.remote}<small title="Этот [unicore] работает на компьютере {app.state.remote.computer}">{short(app.state.remote.computer)}</small>{/if}</div>
     <button class="icon-btn" title="Скрыть панель (Ctrl+B)" onclick={() => { if (app.phone) app.drawer = false; else { app.prefs.sidebar = false; app.savePrefs() } }}><Icon name="sidebar" /></button>
   </div>
@@ -99,10 +100,11 @@
 
   {#each app.state?.remote?.others || [] as item (item.port)}
     <!-- the other [unicore] of the same computer is open to this device too: one tap away, with its own key and look -->
-    <a class="other" href={`${location.protocol}//${location.hostname}:${item.port}/` + (phoneHome ? '#home=' + encodeURIComponent(phoneHome) : '')}><Icon name="server" size={14} /> {item.flavor === 'pro' ? 'unicore pro' : 'unicore из терминала'} этого компьютера</a>
+    <a class="other" href={`${location.protocol}//${location.hostname}:${item.port}/` + (phoneHome ? '#home=' + encodeURIComponent(phoneHome) : '')}
+       onclick={(event) => { if (toOther(item.port)) event.preventDefault() }}><Icon name="server" size={14} /> {flavorName(item.flavor)} этого компьютера</a>
   {/each}
   <div class="foot">
-    {#if phoneHome}<button class="foot-btn" title="Список компьютеров" onclick={toComputers}><Icon name="server" size={15} /> Компьютеры</button>{/if}
+    {#if phoneHome || inPhoneApp}<button class="foot-btn" title="Список компьютеров" onclick={toComputers}><Icon name="server" size={15} /> Компьютеры</button>{/if}
     <button class="foot-btn" onclick={() => (app.modal = 'settings')}><Icon name="gear" size={15} /> Настройки</button>
     <button class="foot-btn" title="Портрет и журнал самообучения (Ctrl+J)" onclick={() => { app.learningTab = 'portrait'; app.modal = 'learning' }}><Icon name="brain" size={15} /> Обучение</button>
     <span class="status" class:off={!app.online} title={(app.online ? 'Связь с [unicore] есть' : 'Нет связи с [unicore]') + (app.state?.version ? ' · R' + app.state.version : '')}></span>

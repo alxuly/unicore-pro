@@ -1,6 +1,6 @@
 [package]
 name = "unicore-pro"
-version = "0.3.6"
+version = "0.4.0"
 description = "[unicore] pro — the desktop app of [unicore]"
 edition = "2021"
 rust-version = "1.77"

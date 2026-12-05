@@ -1,10 +1,13 @@
 <script lang="ts">
-  import { phoneHome, toComputers } from '../api'
+  import { EDITION, flavorName } from '../edition'
+  import { phoneHome, toComputers, inPhoneApp } from '../api'
   // A phone (or another computer) meets this computer's [unicore] for the first time: `unicore remote` shows a
   // 6-digit code there; typed here once, it gives this device its own key (kept on the device).
-  let { info, onpaired }: { info: { computer: string; flavor: string; version: string; others?: { flavor: string; port: number }[] }; onpaired: (token: string) => void } = $props()
+  // base: the computer's address when the window is the phone app's own (empty: this page came from the computer)
+  let { info, onpaired, base = '', onother }: { info: { computer: string; flavor: string; version: string; others?: { flavor: string; port: number }[] };
+    onpaired: (token: string) => void; base?: string; onother?: (port: number) => void } = $props()
 
-  const elsewhere = (port: number) => `${location.protocol}//${location.hostname}:${port}/` + (phoneHome ? '#home=' + encodeURIComponent(phoneHome) : '')
+  const elsewhere = (port: number) => base ? '#' : `${location.protocol}//${location.hostname}:${port}/` + (phoneHome ? '#home=' + encodeURIComponent(phoneHome) : '')
 
   let code = $state('')
   let name = $state(guess())
@@ -28,7 +31,7 @@
     busy = true
     error = ''
     try {
-      const response = await fetch('/api/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      const response = await fetch(base + '/api/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ code: digits, name }) })
       const data = await response.json().catch(() => ({}))
       if (!response.ok || !data.token) throw new Error(data.error || 'Не получилось подключиться')
@@ -43,10 +46,10 @@
 
 <div class="page">
   <form class="card glass thick" onsubmit={pair}>
-    <div class="brand">[unicore]{#if info.flavor !== 'unicore'}<span class="pro">PRO</span>{/if}</div>
+    <div class="brand">[unicore]{#if info.flavor !== 'unicore'}<span class="pro">{EDITION.mark.toUpperCase()}</span>{/if}</div>
     <h1>Подключение к компьютеру</h1>
     <p class="where">{info.computer}{info.version ? ' · R' + info.version : ''}</p>
-    <p class="hint">{info.flavor === 'pro' ? 'В приложении unicore pro на компьютере: Настройки → Устройства' : 'На компьютере в окне «unicore remote»'} показан код из шести цифр. Введите его один раз — дальше это устройство подключается само.</p>
+    <p class="hint">{info.flavor === 'pro' ? 'В приложении ' + EDITION.short + ' на компьютере: Настройки → Устройства' : 'На компьютере в окне «unicore remote»'} показан код из шести цифр. Введите его один раз — дальше это устройство подключается само.</p>
     <!-- svelte-ignore a11y_autofocus -->
     <input class="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]*" maxlength="7" placeholder="000 000" autofocus
       value={digits.length > 3 ? digits.slice(0, 3) + ' ' + digits.slice(3) : digits}
@@ -58,9 +61,9 @@
     <button class="go" disabled={digits.length !== 6 || busy}>{busy ? 'Подключаю…' : 'Подключить'}</button>
     <p class="small">{#if info.flavor !== 'pro'}Доступ можно отозвать на компьютере: <code>unicore remote devices</code>.{:else}Доступ можно отозвать там же, на компьютере.{/if} Связь идёт внутри вашего Tailscale.</p>
     {#each info.others || [] as item (item.port)}
-      <a class="other" href={elsewhere(item.port)}>На этом компьютере открыт и {item.flavor === 'pro' ? 'unicore pro' : 'unicore из терминала'} — перейти</a>
+      <a class="other" href={elsewhere(item.port)} onclick={(event) => { if (onother) { event.preventDefault(); onother(item.port) } }}>На этом компьютере открыт и {flavorName(item.flavor)} — перейти</a>
     {/each}
-    {#if phoneHome}<button type="button" class="other back" onclick={toComputers}>‹ Все компьютеры</button>{/if}
+    {#if phoneHome || inPhoneApp}<button type="button" class="other back" onclick={toComputers}>‹ Все компьютеры</button>{/if}
   </form>
 </div>
 

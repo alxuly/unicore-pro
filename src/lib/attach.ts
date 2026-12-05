@@ -1,6 +1,6 @@
 // Attachments of the message being written (5.12): files and folders picked, pasted or dragged in, uploaded to the
 // project's attachments/ on the computer of this window; «Скачать» for a project file.
-import { fileUrl, inTauri, post, upload, type Attachment } from './api'
+import { fileUrl, deskApp, post, upload, type Attachment } from './api'
 
 export type Pending = {
   key: number; name: string; size: number; image: boolean; preview: string
@@ -86,7 +86,7 @@ export function size(bytes: number): string {
 /** «Скачать»: the desktop app asks where to save and the computer copies it there; a browser or the phone downloads. */
 export async function download(path: string): Promise<string> {
   const name = path.split('/').pop() || 'file'
-  if (inTauri) {
+  if (deskApp) {
     const { save } = await import('@tauri-apps/plugin-dialog')
     const dest = await save({ defaultPath: name, title: 'Сохранить файл' })
     if (!dest) return ''

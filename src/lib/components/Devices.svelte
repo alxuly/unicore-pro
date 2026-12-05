@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { EDITION, flavorName } from '../edition'
   // «Устройства»: this computer's [unicore] for the person's phone (`unicore remote`, Tailscale). On the computer:
   // open or close the access, the address and the one-time code, the paired devices. On a paired phone: the same
   // list and the code for the next device — opening and closing stay on the computer.
@@ -58,7 +59,7 @@
     <b class="code">{spaced(view.code)}</b></div>
 {:else}
   <h4>С телефона и других своих устройств</h4>
-  <div class="line"><span>Открыть этот {mine === 'pro' ? 'unicore pro' : '[unicore]'} своим устройствам
+  <div class="line"><span>Открыть этот {flavorName(mine)} своим устройствам
     <small>Через Tailscale: связь идёт только между вашими устройствами, в интернет ничего не открывается. Телефон работает в сессиях, файлах и моделях этого компьютера; SECURE для такой сессии включён. Доступ закрывается вместе с этим окном.</small></span>
     <input type="checkbox" checked={!!opened} disabled={busy || (!!opened && !view.own)} onchange={(e) => turn((e.target as HTMLInputElement).checked)} /></div>
   {#if busy && !opened}<div class="line info"><span>Открываю…</span></div>{/if}

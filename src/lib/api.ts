@@ -13,6 +13,14 @@ export const inTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in
 export const inPhoneApp = false
 export const phoneHome = ''
 export function toComputers() {}
+export function toOther(port: number): string | null { return null }
+
+/** The desktop app: it starts its own [unicore], chooses folders, updates itself. The phone app is Tauri too, but
+ *  its [unicore] is a computer's (or the one inside the app), reached over the network. */
+export const deskApp = inTauri && !inPhoneApp
+
+/** What the window is connected to, when that is a computer's [unicore] (the phone app): its flavor. */
+export const link = { flavor: '' }
 
 let backend: Backend | null = null
 

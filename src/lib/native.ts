@@ -1,9 +1,9 @@
 // What only the app (Tauri) can do: choose a folder, start and watch the backend.
-import { inTauri } from './api'
+import { deskApp } from './api'
 
 /** A folder chosen in the system dialog; undefined — cancelled; null — no dialog here (browser). */
 export async function pickFolder(): Promise<string | null | undefined> {
-  if (!inTauri) return null
+  if (!deskApp) return null
   const { open } = await import('@tauri-apps/plugin-dialog')
   const chosen = await open({ directory: true, multiple: false, title: 'Папка проекта' })
   return typeof chosen === 'string' ? chosen : undefined
@@ -49,7 +49,7 @@ export type UpdateStatus = {
 
 /** The update channel (src-tauri/src/updates.rs); null in a browser. */
 export async function checkUpdates(core?: string): Promise<UpdateStatus | null> {
-  if (!inTauri) return null
+  if (!deskApp) return null
   const { invoke } = await import('@tauri-apps/api/core')
   return invoke<UpdateStatus>('updates_check', { core: core || null })
 }

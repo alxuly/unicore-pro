@@ -1,6 +1,6 @@
 [project]
 name = "unicore"
-version = "4.3.88"
+version = "4.3.89"
 description = "The engine of unicore pro: the agent, its tools, memory and the window's server"
 requires-python = ">=3.12,<3.14"
 dependencies = [

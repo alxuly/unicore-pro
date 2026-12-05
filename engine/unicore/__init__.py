@@ -1,6 +1,6 @@
 """Unicore's portable terminal runtime. Alpha is the coordinating agent."""
 
-__version__ = '4.3.88'
+__version__ = '4.3.89'
 
 import os as _os
 # Character width: wcwidth 0.9.2 ships a C part that crashed Unicore on Windows while measuring characters

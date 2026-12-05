@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte'
   import { app } from './lib/store.svelte'
-  import { inTauri, fromLocation, setBackend } from './lib/api'
+  import { inTauri, deskApp, fromLocation, setBackend } from './lib/api'
+  import { EDITION } from './lib/edition'
   import { backendInfo, checkUpdates, onBackend, pickFolder, startBackend, type BackendInfo } from './lib/native'
   import Sidebar from './lib/components/Sidebar.svelte'
   import TopBar from './lib/components/TopBar.svelte'
@@ -78,7 +79,7 @@
       if (data.paired && token) return paired(token)
       pairing = data
     } catch {
-      info = { phase: 'error', message: 'Откройте окно из приложения unicore pro или по адресу, который показывает «unicore remote» на компьютере.' }
+      info = { phase: 'error', message: 'Откройте окно из приложения ' + EDITION.short + ' или по адресу, который показывает «unicore remote» на компьютере.' }
     }
   }
   function paired(token: string) {
@@ -89,10 +90,11 @@
     app.start()
   }
 
+
   let updatesAsked = false
   $effect(() => {
     const version = app.state?.version
-    if (!inTauri || !version || updatesAsked || !app.prefs.autoUpdate) return
+    if (!deskApp || !version || updatesAsked || !app.prefs.autoUpdate) return
     updatesAsked = true
     const KEY = 'unicore-pro.updates-checked'
     if (Date.now() - Number(localStorage.getItem(KEY) || 0) < 6 * 3600 * 1000) return
@@ -122,7 +124,7 @@
         info = { phase: 'ready' }
         app.start()
       } else if (location.protocol.startsWith('http')) remoteStart()
-      else info = { phase: 'error', message: 'Откройте окно из приложения unicore pro или по ссылке, которую печатает unicore chat --serve.' }
+      else info = { phase: 'error', message: 'Откройте окно из приложения ' + EDITION.short + ' или по ссылке, которую печатает unicore chat --serve.' }
     }
     return () => {
       unlisten?.()
@@ -242,6 +244,7 @@
 
 <style>
   /* A phone: the conversation takes the screen, the sidebar slides over it, the notch and the home bar keep clear */
+  /* the phone app, while it reaches a computer */
   .shell.phone { height: 100dvh; padding: max(6px, env(safe-area-inset-top)) max(6px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left)); }
   .shell.phone main { height: calc(100dvh - max(6px, env(safe-area-inset-top)) - max(6px, env(safe-area-inset-bottom))); }
   .shell.phone .side { position: fixed; z-index: 40; top: max(6px, env(safe-area-inset-top)); bottom: max(6px, env(safe-area-inset-bottom)); left: max(6px, env(safe-area-inset-left));

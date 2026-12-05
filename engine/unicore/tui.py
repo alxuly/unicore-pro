@@ -2800,7 +2800,7 @@ class FullScreenTerminal(ViewMixin, AnnounceMixin, OfficeOfferMixin, QuestionsMi
                 fragments.append(('class:hint', '   ' + fit(detail, max(1, width - cells(line) - 5)).rstrip()))
             return fragments
         return [('class:header', ' [unicore]'),
-                ('class:hint', '  ' + fit(first, max(1, width - 13)).rstrip() + '\n ' + fit(second, max(1, width - 2)).rstrip())]
+                ('class:hint', '  ' + fit(first, max(1, width - 15)).rstrip() + '\n ' + fit(second, max(1, width - 2)).rstrip())]
 
     def _dispatch(self, callback):
         if self.loop is not None and not self.loop.is_closed():

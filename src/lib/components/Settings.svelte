@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { EDITION, flavorName } from '../edition'
   import { app } from '../store.svelte'
   import { THEMES, palette, edgeStyle, systemTheme, SYSTEM_KEYS, type Theme } from '../theme'
   import Modal from './Modal.svelte'
@@ -6,7 +7,7 @@
   import WorkSettings from './WorkSettings.svelte'
   import Devices from './Devices.svelte'
   import Sync from './Sync.svelte'
-  import { inTauri } from '../api'
+  import { deskApp as inTauri } from '../api'
   import { checkUpdates, fetchCore, installApp, restartBackend, type UpdateStatus } from '../native'
 
   let tab = $state<'look' | 'work' | 'devices' | 'updates'>(app.settingsTab)
@@ -145,7 +146,7 @@
     {:else if tab === 'updates'}
       <section class="rows">
         {#if !inTauri}
-          <div class="line info"><span>Обновления ставит приложение unicore pro; в браузере их нет.</span></div>
+          <div class="line info"><span>Обновления ставит приложение {EDITION.short}; в браузере их нет.</span></div>
         {:else if !updates}
           <div class="line info"><span>Проверяю канал обновлений…</span></div>
         {:else if !updates.configured}
@@ -153,7 +154,7 @@
         {:else}
           {#if updates.error}<div class="line info err"><span>{updates.error}</span></div>{/if}
           <div class="line">
-            <span>Приложение unicore pro {updates.app_current}
+            <span>Приложение {EDITION.short} {updates.app_current}
               <small>{updates.app_newer ? 'Есть ' + updates.app_latest + (updates.app_installable ? ' — поставится и перезапустит окно' : ' — эта сборка не умеет ставить его сама, скачайте установщик') : 'Последняя версия'}</small></span>
             {#if updates.app_newer && updates.app_installable}<button class="open primary" disabled={!!working} onclick={updateApp}>{working === 'app' ? 'Ставлю…' : 'Обновить'}</button>{/if}
           </div>

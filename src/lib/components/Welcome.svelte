@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { EDITION, flavorName } from '../edition'
   // Before the backend runs: the first folder to work in, and the first-run setup of the [unicore] runtime.
   import type { BackendInfo } from '../native'
   import Icon from './Icon.svelte'
@@ -10,7 +11,7 @@
 
 <div class="welcome">
   <div class="card glass">
-    <div class="logo">[unicore]<span>pro</span></div>
+    <div class="logo">[unicore]<span>{EDITION.mark}</span></div>
     {#if info.phase === 'setup' || info.phase === 'starting'}
       <div class="progress"><span class="spin"></span>{info.message || (info.phase === 'setup' ? 'Готовлю [unicore]…' : 'Запускаю [unicore]…')}</div>
       {#if info.phase === 'setup'}<p class="hint">Первый запуск: ставлю среду Python для [unicore]. Это одна-две минуты, дальше — мгновенно.</p>{/if}
