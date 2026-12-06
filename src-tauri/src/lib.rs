@@ -31,6 +31,7 @@ fn restart_backend(app: tauri::AppHandle, state: State<'_, Shared>, project: Str
     backend::start(app, state.inner().clone(), project)
 }
 
+
 #[tauri::command]
 async fn updates_check(state: State<'_, Shared>, core: Option<String>) -> Result<updates::Status, String> {
     let data = state.lock().unwrap().data_dir.clone();
@@ -87,7 +88,7 @@ pub fn run() {
     let app = builder
         .manage(shared.clone())
         .invoke_handler(tauri::generate_handler![backend_info, start_backend, backend_log, restart_backend, updates_check,
-                                                 updates_fetch_core, updates_install_app])
+        updates_fetch_core, updates_install_app])
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir).ok();

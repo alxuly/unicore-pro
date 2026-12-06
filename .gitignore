@@ -8,3 +8,4 @@ src-tauri/resources/backend/core-version.txt
 src-tauri/tauri.updater.json
 scripts/__pycache__/
 private_keys/
+public/linux/

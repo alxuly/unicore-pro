@@ -54,6 +54,26 @@ def _safe(value, depth=0):
 
 # ------------------------------------------------------------------ the server (one per process)
 
+_TOKEN_FILE = {'mtime': None, 'value': ''}
+
+
+def _token_file():
+    """UNICORE_SERVE_TOKEN_FILE: a second key, read from that file (again whenever it changes). The phone app's Linux
+    starts [unicore] once when its image is made and restores that saved machine on every device, so the key fixed at
+    start would be the same everywhere; the app writes a fresh one into the file instead."""
+    path = os.environ.get('UNICORE_SERVE_TOKEN_FILE')
+    if not path:
+        return ''
+    try:
+        mtime = os.stat(path).st_mtime_ns
+        if mtime != _TOKEN_FILE['mtime']:
+            value = open(path, encoding='utf-8').read().strip()
+            _TOKEN_FILE.update(mtime=mtime, value=value if len(value) >= 16 else '')
+    except OSError:
+        _TOKEN_FILE.update(mtime=None, value='')
+    return _TOKEN_FILE['value']
+
+
 def _trusted_origin(origin):
     """The app's own pages (tauri://localhost, http://tauri.localhost on Windows, the phone app) and this computer's
     loopback — by exact host, so http://localhost.example.com or http://127.0.0.1.nip.io are not let in."""
@@ -101,6 +121,9 @@ class Hub:
             def _authorized(self):
                 given = self.headers.get('X-Unicore-Token') or parse_qs(urlsplit(self.path).query).get('token', [''])[0]
                 if secrets.compare_digest(given or '', hub.token):
+                    return True
+                current = _token_file()                # the app's Linux: a key that changes after the VM is restored
+                if current and secrets.compare_digest(given or '', current):
                     return True
                 return hub.devices is not None and hub.devices.check(given or '') is not None
 
