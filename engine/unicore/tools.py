@@ -7,6 +7,7 @@ from contextlib import contextmanager
 import json
 import math
 import fnmatch
+import difflib
 import os
 from pathlib import Path
 import re
@@ -567,6 +568,13 @@ class ToolExecutor:
             raise
         except ToolError as exc:
             error = {'code': exc.code, 'message': str(exc)}
+        except FileNotFoundError:
+            # A friend's review (OpenCode): a path that is not there comes back with the nearest real ones.
+            asked = arguments.get('path') if isinstance(arguments, dict) else None
+            near = self._similar_paths(asked) if isinstance(asked, str) else []
+            error = {'code': 'not_found', 'message': 'No such file: %s.' % asked + (
+                ' Similar paths in the project: ' + ', '.join(near) + '.' if near else
+                ' Use list_files or search_files to find the right path.')}
         except (OSError, UnicodeError, ValueError, TypeError) as exc:
             error = {'code': 'tool_error', 'message': str(exc)[:1024]}
         except Exception:
@@ -717,6 +725,38 @@ class ToolExecutor:
 
     def _relative(self, path):
         return path.relative_to(self.root).as_posix()
+
+    def _similar_paths(self, asked, limit=3, scan=3000):
+        """Up to ``limit`` project files whose path or name is close to ``asked`` (bounded walk, private paths skipped)."""
+        try:
+            wanted = Path(asked).as_posix().lstrip('./')
+            base = Path(wanted).name.lower()
+            found, seen = [], 0
+            for folder, dirs, files in os.walk(self.root):
+                dirs[:] = sorted(d for d in dirs if not d.startswith('.') and d not in ('node_modules', '__pycache__', 'target', 'dist', 'build')
+                                 and not self._excluded(Path(folder) / d))
+                for name in sorted(files):
+                    seen += 1
+                    if seen > scan:
+                        break
+                    full = Path(folder) / name
+                    if self._excluded(full):
+                        continue
+                    found.append(full.relative_to(self.root).as_posix())
+                if seen > scan:
+                    break
+            by_path = difflib.get_close_matches(wanted, found, n=limit, cutoff=0.6)
+            names = {}
+            for item in found:
+                names.setdefault(Path(item).name.lower(), []).append(item)
+            by_name = [p for n in difflib.get_close_matches(base, list(names), n=limit, cutoff=0.7) for p in names[n]]
+            out = []
+            for item in by_path + by_name:
+                if item not in out and item != wanted:
+                    out.append(item)
+            return out[:limit]
+        except Exception:  # noqa: BLE001 - a hint, never a reason for the call to fail differently
+            return []
 
     def _read_file(self, args):
         path = self._path(args['path'])
@@ -1447,13 +1487,21 @@ class ToolExecutor:
                             'Do not wait for it and do not start it again: read its output with command_output '
                             '(job_id), stop it with stop_command. Next time give it a larger timeout or use start_command.'}
         tails = []
+        decode = (platform_compat.decode_output if platform_compat.IS_WINDOWS
+                  else (lambda raw: raw.decode('utf-8', errors='replace')))
         for capture in captures:
             with open(capture.name, 'rb') as stream:
-                stream.seek(max(0, os.fstat(stream.fileno()).st_size - MAX_TAIL_BYTES))
-                raw = stream.read(MAX_TAIL_BYTES)
-                text = (platform_compat.decode_output(raw) if platform_compat.IS_WINDOWS
-                        else raw.decode('utf-8', errors='replace'))
-                tails.append(text.encode('utf-8')[-MAX_TAIL_BYTES:].decode('utf-8', errors='ignore'))
+                size = os.fstat(stream.fileno()).st_size
+                if size <= MAX_TAIL_BYTES:
+                    text = decode(stream.read(MAX_TAIL_BYTES))
+                    tails.append(text.encode('utf-8')[-MAX_TAIL_BYTES:].decode('utf-8', errors='ignore'))
+                    continue
+                # A friend's review (OpenCode): the beginning and the end — what ran, and the error at the bottom.
+                head_bytes = MAX_TAIL_BYTES // 5
+                head = decode(stream.read(head_bytes)).encode('utf-8')[:head_bytes].decode('utf-8', errors='ignore')
+                stream.seek(size - (MAX_TAIL_BYTES - head_bytes - 80))
+                tail = decode(stream.read()).encode('utf-8')[-(MAX_TAIL_BYTES - head_bytes - 80):].decode('utf-8', errors='ignore')
+                tails.append(head + '\n[… %d bytes of output omitted …]\n' % (size - head_bytes - len(tail.encode('utf-8'))) + tail)
         if status == 'completed' and process.returncode != 0:
             status = 'failed'
         return {'status': status, 'exit_code': process.returncode,
