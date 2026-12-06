@@ -1692,6 +1692,7 @@ def _run_session(args, config_path, state_dir, *, initial_profile=None):
                             from .btw import SideQuestion
                             terminal.btw = SideQuestion(store, session_id, profile, provider_factory,
                                                         getattr(provider, "semaphore", None))
+                            terminal.btw.last_request = lambda agent=agent: getattr(agent, 'last_request', None)
                         except Exception:  # noqa: BLE001 - optional
                             terminal.btw = None
                         terminal.tui = FullScreenTerminal(agent, terminal, mode_tools, args,

@@ -84,6 +84,30 @@ class SideQuestion:
             out.append({'role': 'user', 'content': question})
         return out
 
+    def _continued(self, question, history):
+        """6.12 (a friend's review, OpenCode): on one's own server the side question is the conversation's own last
+        request plus the question at the end — the same system prompt and tools, so the server reads only the tail
+        from its cache and the conversation stays cached for the next message. None: ask the classic way."""
+        getter = getattr(self, 'last_request', None)
+        last = getter() if callable(getter) else None
+        if not last:
+            return None
+        from urllib.parse import urlsplit
+        from .config import is_loopback
+        if not is_loopback(urlsplit(str(getattr(self.profile, 'base_url', '') or '')).hostname or ''):
+            return None
+        messages, schemas = last
+        out = list(messages)
+        exchange = [(q, a) for q, a in history if q and a] + [(question, None)]
+        for number, (asked, answered) in enumerate(exchange):
+            text = ('[unicore] A side question from the person while the work goes on. Answer it briefly from what '
+                    'you already know of this conversation; call no tools; the main task is not changed by it.\n\n'
+                    if number == 0 else '') + asked.strip()
+            out.append({'role': 'user', 'content': text})
+            if answered is not None:
+                out.append({'role': 'assistant', 'content': answered})
+        return out, schemas
+
     def ask(self, question, cancel=None, history=()):
         """The answer text; raises on a provider failure (the caller shows it).
 
@@ -100,6 +124,20 @@ class SideQuestion:
         bigger = min(max(own, RETRY_OUTPUT), window // 2)
         if bigger > budgets[0]:
             budgets.append(bigger)
+        continued = self._continued(question, history)
+        if continued is not None:
+            try:
+                provider = self.provider_factory(self.profile, cancel_event=cancel, semaphore=self.semaphore)
+                provider.tool_choice = 'none'
+                provider.follow_settings = True       # the conversation's own level and limits: the same prefix
+                completion = provider.complete(continued[0], continued[1])
+                text = (getattr(completion, 'content', None) or '').strip()
+                if text and not getattr(completion, 'tool_calls', None):
+                    return text
+            except ProviderError:
+                if cancel.is_set():
+                    raise
+            # the server refused tool_choice, or the model called a tool anyway: the classic side question
         messages = self.messages(question, history)
         for number, budget in enumerate(budgets):
             profile = replace(self.profile, max_output=budget)

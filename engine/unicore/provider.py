@@ -291,6 +291,7 @@ class Completion:
     content: str
     tool_calls: tuple = ()
     usage: dict = field(default_factory=dict)
+    reasoning: str = ''          # the reasoning before tool calls: given back to the model inside this turn (engine)
 
 
 class _RejectRedirects(HTTPRedirectHandler):
@@ -472,7 +473,7 @@ class _Assembly:
             record(self.usage, self.timings, self.first, time.monotonic())
         except Exception:  # noqa: BLE001 - a speed note never breaks an answer
             pass
-        return Completion(text, tuple(calls), self.usage)
+        return Completion(text, tuple(calls), self.usage, ''.join(self.reasoning)[-60000:] if calls else '')
 
 
 class ChatCompletionsProvider:
@@ -544,6 +545,8 @@ class ChatCompletionsProvider:
             payload['chat_template_kwargs'] = chosen
         if tools:
             payload['tools'] = tools
+            if getattr(self, 'tool_choice', None) == 'none':
+                payload['tool_choice'] = 'none'      # the tools stay listed (the cached prefix), none is called
         self._temperature_sent = False
         forced = getattr(self, 'forced_sampling', None)
         if forced and not everyday:                             # /autotemp: one temperature on trial

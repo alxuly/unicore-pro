@@ -2,6 +2,7 @@
 import copy
 from contextlib import ExitStack
 import json
+import os
 from pathlib import Path
 from dataclasses import dataclass
 import re
@@ -824,6 +825,7 @@ class Agent:
             from .plan_mode import INSTRUCTION as PLAN_INSTRUCTION
             request_messages=list(request_messages)
             request_messages.insert(1,{'role':'system','content':PLAN_INSTRUCTION})
+        request_messages = self._with_reasoning(request_messages, request_schemas, budget_profile)
         # Out of a circle (loop_guard.py): the same call with the same result again → a note at the end of it
         from .loop_guard import request_view as _loop_view
         looped = _loop_view(request_messages)
@@ -838,8 +840,41 @@ class Agent:
         return request_messages
 
 
+    def _with_reasoning(self, request_messages, request_schemas, budget_profile):
+        """6.12 (a friend's review, OpenCode): inside a turn the model gets its own reasoning back with each of its tool
+        calls (reasoning_content) — it keeps its plan between steps, and a llama.cpp server keeps its cache, which holds
+        exactly what the model generated. Only this turn (the chat templates drop earlier turns' reasoning anyway), only
+        one's own server (a hosted API may refuse the field); UNICORE_KEEP_REASONING=0 turns it off."""
+        kept = getattr(self, '_turn_reasoning', None)
+        if not kept or os.environ.get('UNICORE_KEEP_REASONING') == '0':
+            return request_messages
+        profile = getattr(getattr(self, 'provider', None), 'profile', None)
+        base = getattr(profile, 'base_url', None) or (budget_profile.get('base_url') if isinstance(budget_profile, dict) else '')
+        from urllib.parse import urlsplit
+        from .config import is_loopback
+        try:
+            if not is_loopback(urlsplit(str(base or '')).hostname or ''):
+                return request_messages
+        except ValueError:
+            return request_messages
+        view, changed = list(request_messages), False
+        for index, message in enumerate(view):
+            calls = message.get('tool_calls') if isinstance(message, dict) and message.get('role') == 'assistant' else None
+            thought = kept.get(calls[0].get('id')) if calls and isinstance(calls[0], dict) else None
+            if thought and 'reasoning_content' not in message:
+                view[index] = dict(message, reasoning_content=thought)
+                changed = True
+        if not changed:
+            return request_messages
+        try:
+            require_budget(view, request_schemas, budget_profile)
+        except BudgetError:
+            return request_messages
+        return view
+
     def _run(self, prompt, *, goal_context=None):
         self._redos = 0            # calls sent back to the model in this turn (_CallToRedo)
+        self._turn_reasoning = {}  # tool call id → the reasoning that led to it, this turn only (_with_reasoning)
         self._length_redos = 0     # answers cut at the output limit and continued in this turn
         if goal_context is not None:
             from .goal_run import GoalRunContext, _ISSUED
@@ -971,6 +1006,7 @@ class Agent:
                         request_schemas = copy.deepcopy(request_schemas)
                     prepared_request_hash = (digest({'messages':request_messages,'schemas':request_schemas})
                                              if prepared_request is not None else None)
+                    self.last_request = (request_messages, request_schemas)   # /btw continues it (btw.py)
                     if goal_context is not None:goal_context.reserve('provider',str(turn+1))
                     provider_action = self.journal.provider_prepare(self._owner,
                         prepared_request_hash if prepared_request_hash is not None else
@@ -1049,6 +1085,9 @@ class Agent:
                         self._provider_failed(provider_action, exc)
                         raise AgentError(str(exc)) from ProviderError(str(exc))
                     calls = message.get('tool_calls', [])
+                    thought = getattr(response, 'reasoning', '') or ''
+                    if calls and thought:
+                        self._turn_reasoning[calls[0]['id']] = thought
                     specs = []
                     for call, args in zip(calls, arguments):
                         name = call['function']['name']
