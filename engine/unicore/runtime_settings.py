@@ -27,7 +27,7 @@ from pathlib import Path
 
 NAME = 'settings.json'
 DEFAULTS = {'max_output': None, 'auto_raise': True, 'output_cap': 32768, 'timeout': None,
-            'theme_fx': True, 'memory_anchor': True, 'font': 'auto', 'typeface': 'soul', 'rage': False, 'extreme': False, 'secure': False, 'secure_pro': False, 'local_power': 'normal', 'temperature': 'model', 'adapt': 'light', 'mouse': True, 'retry': 'patient', 'accent': None}
+            'theme_fx': True, 'memory_anchor': True, 'font': 'auto', 'typeface': 'soul', 'rage': False, 'extreme': False, 'secure': False, 'secure_pro': False, 'local_power': 'normal', 'temperature': 'model', 'adapt': 'light', 'mouse': True, 'retry': 'patient', 'accent': None, 'think': None}
 CHOICES = {'font': ('auto', 'plex', 'jetbrains', 'cascadia', 'fira', 'geist', 'menlo', 'consolas', 'dejavu', 'safe'),
            'typeface': ('soul', 'strict', 'expressive'), 'adapt': ('off', 'light', 'full'), 'retry': ('patient', 'quick', 'off'),
            'local_power': ('normal', 'max')}
@@ -52,6 +52,8 @@ def _clean(values: dict) -> dict:
             out[key] = value
         elif key == 'temperature' and (value in ('model', 'auto') or (isinstance(value, (int, float)) and not isinstance(value, bool)
                                                                     and 0 <= value <= 2)):
+            out[key] = value
+        elif key == 'think' and (value is None or value in ('off', 'none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max')):
             out[key] = value
         elif key == 'accent' and (value is None or (isinstance(value, str) and len(value) < 16 and len(value.split(';')) == 3
                                                     and all(part.isdigit() and int(part) < 256 for part in value.split(';')))):

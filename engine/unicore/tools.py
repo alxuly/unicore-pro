@@ -202,6 +202,19 @@ def _tool_markup_check(arguments, path=''):
                         'new_text as an empty string in its own field, and put boolean fields first' % (path or 'arguments'))
 
 
+def command_line(arguments):
+    """A command given as one line (6.12, OpenCode/Claude Code: small models are used to a string, not an argv list)
+    becomes argv for the shell — the same permissions, rules and hooks then see the same argv as before."""
+    line = arguments.get('command')
+    if 'argv' not in arguments and isinstance(line, str) and line.strip():
+        arguments['argv'] = ['cmd', '/c', line] if platform_compat.IS_WINDOWS else ['sh', '-c', line]
+        del arguments['command']
+    elif 'argv' in arguments and 'command' in arguments:
+        del arguments['command']                       # both: argv decides
+    if not isinstance(arguments.get('argv'), list):
+        raise ToolError('invalid_arguments', 'give command (one command line) or argv (a list)')
+
+
 def unknown_tool_hint(name, available):
     """What to call instead of a tool the model made up (6.12: `bash`, `str_replace`, `cat` from other agents)."""
     names = [item for item in available if isinstance(item, str)]
@@ -323,10 +336,13 @@ class ToolExecutor:
                      'unless overwrite=true, which replaces the whole file (prefer edit_file for small changes). '
                      'Requires write permission.',
                      {'path': path, 'content': string, 'overwrite': {'type': 'boolean'}}, ['path', 'content']), self._write_file),
-            (_schema('run_command', 'Run argv locally with shell=False, e.g. ["git", "status"]; for pipes use ["sh", "-c", "..."]. '
-                     'No state is kept between calls: pass cwd. Command permission grants host process authority, not isolation.',
-                     {'argv': {'type': 'array', 'items': {'type': 'string', 'maxLength': 32768}, 'minItems': 1, 'maxItems': 256},
-                      'cwd': path, 'timeout': {'type': 'number', 'minimum': 0.05, 'maximum': 300}}, ['argv']), self._run_command),
+            (_schema('run_command', 'Run a command locally. Either command: one shell command line as you would type it '
+                     '(run with sh -c; pipes and && work), or argv: the program and its arguments, e.g. ["git", "status"]. '
+                     'No state is kept between calls: pass cwd. A command still running at its timeout (default 60 s) goes '
+                     'on in the background. Command permission grants host process authority, not isolation.',
+                     {'command': {'type': 'string', 'minLength': 1, 'maxLength': 32768},
+                      'argv': {'type': 'array', 'items': {'type': 'string', 'maxLength': 32768}, 'minItems': 1, 'maxItems': 256},
+                      'cwd': path, 'timeout': {'type': 'number', 'minimum': 0.05, 'maximum': 300}}, []), self._run_command),
             (_schema('update_plan', 'Show the user your plan for a multi-step task and keep it current. Send the whole list '
                      'every time; exactly one step should be in_progress while you work. Changes nothing on disk.',
                      {'steps': {'type': 'array', 'minItems': 1, 'maxItems': 20, 'items': {
@@ -428,6 +444,8 @@ class ToolExecutor:
             if not isinstance(name, str) or name not in self._tools:
                 raise ToolError('unknown_tool', 'Unknown tool')
             schema, handler = self._tools[name]
+            if name in ('run_command', 'start_command') and isinstance(arguments, dict):
+                command_line(arguments)
             if isinstance(arguments, dict):
                 repaired = repair_arguments(arguments, schema['function']['parameters'])
                 if repaired != arguments:
@@ -723,7 +741,45 @@ class ToolExecutor:
                 high = middle - 1
         if extra and low < len(text):
             extra['end_line'] = extra['start_line'] + text[:low].count('\n') - 1
+        if low < len(text):          # where to go on from (6.12, OpenCode): not a guess for a small model
+            extra['continue_with'] = {'start_line': extra.get('start_line', 1) + text[:low].count('\n')}
+        found = self._folder_guidance(path)
+        if found:
+            extra['folder_instructions'] = found
         return {'path': relative, 'content': text[:low], 'truncated': low < len(text), **extra}
+
+    def _folder_guidance(self, path):
+        """AGENTS.md / CLAUDE.md of the folders between the project root and a file just read, each once a session
+        (6.12, OpenCode: the rules of frontend/ or services/api/ reach the model when it works there). The root's own
+        file is in the system prompt already."""
+        shown = self.__dict__.setdefault('_guidance_shown', set())
+        found = {}
+        try:
+            folder = path.parent.resolve()
+            root = self.root.resolve()
+            chain = []
+            while folder != root and root in folder.parents:
+                chain.append(folder)
+                folder = folder.parent
+        except OSError:
+            return found
+        for folder in reversed(chain):
+            for name in ('AGENTS.md', 'CLAUDE.md'):
+                candidate = folder / name
+                key = str(candidate)
+                if key in shown:
+                    break
+                try:
+                    if candidate.is_symlink() or not candidate.is_file() or candidate.stat().st_size > 256 * 1024:
+                        continue
+                    text = candidate.read_text(encoding='utf-8', errors='replace').strip()
+                except OSError:
+                    continue
+                shown.add(key)
+                if text:
+                    found[self._relative(candidate)] = text[:6000] + ('\n[truncated]' if len(text) > 6000 else '')
+                break
+        return found
 
     @staticmethod
     def _update_plan(args):
@@ -1325,6 +1381,19 @@ class ToolExecutor:
                     status = 'output_limit'
                     break
                 if time.monotonic() >= deadline:
+                    # 6.12 (OpenCode): out of time is not the end of the work — still running, it goes on in the
+                    # background (when there is room for one more job) and the model reads its output later
+                    if self.background is not None and process.poll() is None:
+                        try:
+                            handed['job'] = self.background.adopt(args['argv'], process, threads,
+                                                                  tail._data if tail is not None else b'', None)
+                        except ToolError:
+                            pass
+                        else:
+                            handed['job'].cwd = cwd
+                            handed['timed'] = True
+                            status = 'backgrounded'
+                            break
                     status = 'timed_out'
                     break
                 if process.poll() is not None and not any(thread.is_alive() for thread in threads):
@@ -1372,9 +1441,11 @@ class ToolExecutor:
                 shown = bytes(job.buffer[-MAX_TAIL_BYTES:]).decode('utf-8', errors='replace')
             return {'status': 'backgrounded', 'exit_code': None, 'job_id': job.id, 'stdout': shown, 'stderr': '',
                     'truncated': False,
-                    'note': 'The person moved this command to the background; it keeps running. Do not wait for it '
-                            'and do not start it again: read its output with command_output (job_id), stop it with '
-                            'stop_command.'}
+                    'note': (('The command did not finish in %s s, so it was moved to the background and keeps '
+                              'running. ' % args.get('timeout', 60)) if handed.get('timed') else
+                             'The person moved this command to the background; it keeps running. ') +
+                            'Do not wait for it and do not start it again: read its output with command_output '
+                            '(job_id), stop it with stop_command. Next time give it a larger timeout or use start_command.'}
         tails = []
         for capture in captures:
             with open(capture.name, 'rb') as stream:

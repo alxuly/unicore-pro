@@ -71,7 +71,8 @@ GO_ON = """RAGEGOAL — the check said the goal is NOT achieved yet. What is lef
 <<<
 {left}
 >>>
-{guidance}Continue the work until all of it is done, then verify."""
+{guidance}Continue the work until all of it is done, then verify. Do not repeat what is already done. Before you end
+the turn, show the evidence: the output of the commands and tests you ran, the parts of the files you changed."""
 
 CHECK = """RAGEGOAL — strict check. The goal, exactly as the person asked:
 <<<
@@ -83,6 +84,8 @@ The person's answers:
 >>>
 Check for real whether the goal is achieved EXACTLY as asked: go through every requirement one by one; run the
 tests / build / the program; open the changed files. Do not fix anything in this answer — only check.
+Only evidence counts: tool results, command output and file contents in this conversation and in this check. That the
+assistant said it is done is not evidence. When in doubt — "нет".
 Be strict: anything missing, broken, unverified or done differently from what was asked means "нет".
 The very last line must be exactly one of:
 ДОСТИГНУТА: да

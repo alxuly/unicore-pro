@@ -522,7 +522,7 @@ class SelfPatcher:
         return data if isinstance(data, dict) else {}
 
     def enabled(self):
-        return self._settings().get('enabled', True) is not False and not os.environ.get('UNICORE_MANAGED_NAMESPACE')
+        return self._settings().get('enabled', False) is True and not os.environ.get('UNICORE_MANAGED_NAMESPACE')
 
     def set_enabled(self, value):
         self._private()
@@ -844,8 +844,8 @@ class SelfPatcher:
         on the new version (same checks, switches at the next start). One per start (one staged patch at a time).
         Returns [{'status', 'message', 'banner'?}] for the person; never raises."""
         try:
-            if not self.layout.switchable:
-                return []
+            if not self.layout.switchable or not self.enabled():
+                return []                              # off means off: nothing carried to a new version either
             current = self.layout.version()
             if applier.read_ready(self.layout.root) is not None:
                 return []                              # an update or patch is already waiting for the next start

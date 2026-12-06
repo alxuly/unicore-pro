@@ -23,6 +23,9 @@ class ToolExecutionContext:
     call_id: str
 
 
+_PRINTED_CALL = re.compile(r'<tool_call>\s*[{<]|<function=[\w.-]+>|<parameter=[\w.-]+>')
+
+
 class _CallToRedo(Exception):
     """A reply whose tool calls cannot run as written (a tool that does not exist, arguments that are not JSON): the
     turn goes on — the model sees what was wrong as a note and calls again (6.12, OpenCode: an error of one call
@@ -1066,6 +1069,24 @@ class Agent:
                     action_ids = self.journal.provider_complete(self._owner,provider_action,message,assistant_payload,specs)
                     self._notify('assistant', assistant_payload)
                     messages.append(message)
+                    if not calls and goal_context is None and routed is None and self._redos < 3:
+                        # 6.12 (review): an «answer» that is no answer — empty (all of it went into reasoning) or a tool
+                        # call printed as text that the server did not parse — is not the end: one more step with a note
+                        shown = message.get('content') or ''
+                        problem = None
+                        if not shown.strip():
+                            problem = ('Your reply was empty (perhaps all of it went into reasoning). Write the answer '
+                                       'to the person now, or call the tool you need.')
+                        elif _PRINTED_CALL.search(shown):
+                            problem = ('Your tool call came out as plain text (<tool_call>, <function=…>), so nothing ran. '
+                                       'Call the tool with a real tool call, not as text.')
+                        if problem:
+                            self._redos += 1
+                            note = {'role': 'user', 'content': '[unicore] ' + problem}
+                            self._record('answer.redo', {'kind': 'empty' if not shown.strip() else 'printed_call'}, message=note)
+                            messages.append(note)
+                            self._notify('tool_call.redo', {'problems': [problem]})
+                            continue
                     if not calls:
                         if goal_context is not None:
                             decision=goal_context.verify(remaining_turns=self.max_turns-turn-1)

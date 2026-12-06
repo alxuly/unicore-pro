@@ -535,6 +535,13 @@ class ChatCompletionsProvider:
                    limit: output, 'stream': True}
         if profile.stream_usage:
             payload['stream_options'] = {'include_usage': True}
+        try:                    # /think (think.py): the conversation's level; side requests the lightest one
+            from .think import kwargs as _think
+            chosen = _think(profile.base_url, side=not getattr(self, 'follow_settings', False))
+        except Exception:  # noqa: BLE001 - a setting, never a reason for a request to fail
+            chosen = None
+        if chosen and not everyday:
+            payload['chat_template_kwargs'] = chosen
         if tools:
             payload['tools'] = tools
         self._temperature_sent = False

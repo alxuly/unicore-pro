@@ -3675,6 +3675,9 @@ class FullScreenTerminal(ViewMixin, AnnounceMixin, OfficeOfferMixin, QuestionsMi
             if parsed.spec.name == '/autotemp':
                 from .autotemp import command as autotemp_command
                 return autotemp_command(self, parsed.arguments)
+            if parsed.spec.name == '/think':
+                from .think import command as think_command
+                return think_command(self, parsed.arguments)
             if parsed.spec.name == '/temperature':
                 from .temperature import command as temperature_command
                 return temperature_command(self, parsed.arguments)

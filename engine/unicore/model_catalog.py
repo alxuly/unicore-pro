@@ -207,9 +207,33 @@ def fetch_models(base_url, key='', *, timeout=10.0, chat_only=False):
                and not any(word in ident for word in OPENAI_SKIP)]
     if not ids:
         raise CatalogError('Сервер вернул пустой список моделей.')
+    if any(isinstance(item, dict) and isinstance(item.get('meta'), dict) and 'n_ctx_train' in item['meta'] for item in data):
+        # llama.cpp lists the model's training window (n_ctx_train, 1M for Qwen4); what the server really holds per
+        # request is its slot's window in /props (6.12, review: -c 262144 -np 2 → 131072 a request)
+        served = _served_window(base_url, headers, handlers, timeout)
+        if served:
+            windows = {ident: served for ident in ids}
     result = ModelList(sorted(ids)[:500])
     result.windows = {ident: windows[ident] for ident in result if ident in windows}
     return result
+
+
+def _served_window(base_url, headers, handlers, timeout):
+    """llama-server's window of one request: /props default_generation_settings.n_ctx (the slot's), or None."""
+    parts = urlsplit(base_url)
+    root = '%s://%s' % (parts.scheme, parts.netloc)
+    try:
+        with build_opener(*handlers).open(Request(root + '/props', headers=headers, method='GET'), timeout=min(5.0, timeout)) as response:
+            data = json.loads(response.read(MAX_LIST_BYTES).decode('utf-8'))
+    except (HTTPError, URLError, OSError, ValueError, UnicodeError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    settings = data.get('default_generation_settings')
+    value = settings.get('n_ctx') if isinstance(settings, dict) else None
+    if not isinstance(value, int) or isinstance(value, bool):
+        value = data.get('n_ctx')
+    return value if isinstance(value, int) and not isinstance(value, bool) and 1024 <= value <= 100_000_000 else None
 
 
 def cache_path(state_dir):

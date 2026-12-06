@@ -831,4 +831,11 @@ def create_controller(store, session_id, state_dir, project, profile, provider_f
     def factory(cancel):
         return provider_factory(small, cancel_event=cancel, semaphore=semaphore)
     return ThoughtsController(store, session_id, state_dir, project, provider_factory=factory, interval=interval,
-                              persist=persist, model_allowed=window >= 32768)
+                              persist=persist, model_allowed=window >= 32768 and not _one_slot(profile))
+
+
+def _one_slot(profile):
+    """6.12: on one's own one-slot server a digest every 15 minutes pushes the conversation out of the cache — the
+    digests there are made without the model."""
+    from .self_review import one_slot_server
+    return one_slot_server(profile)

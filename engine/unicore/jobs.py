@@ -375,10 +375,12 @@ def register(executor):
     path = {'type': 'string', 'minLength': 1, 'maxLength': 4096}
     job_id = {'type': 'string', 'minLength': 1, 'maxLength': 64}
     executor.add_tool(_schema(
-        'start_command', 'Start argv in the background (a dev server, a watcher, a long build) and return a job_id at '
-        'once; same rules and permission as run_command. It runs until it exits, stop_command, or [unicore] exits.',
-        {'argv': {'type': 'array', 'items': {'type': 'string', 'maxLength': 32768}, 'minItems': 1, 'maxItems': 256},
-         'cwd': path, 'timeout': {'type': 'number', 'minimum': 1, 'maximum': 86400}}, ['argv']),
+        'start_command', 'Start a command in the background (a dev server, a watcher, a long build) and return a job_id '
+        'at once: command (one shell command line) or argv; same rules and permission as run_command. It runs until it '
+        'exits, stop_command, or [unicore] exits.',
+        {'command': {'type': 'string', 'minLength': 1, 'maxLength': 32768},
+         'argv': {'type': 'array', 'items': {'type': 'string', 'maxLength': 32768}, 'minItems': 1, 'maxItems': 256},
+         'cwd': path, 'timeout': {'type': 'number', 'minimum': 1, 'maximum': 86400}}, []),
         manager.start, permission='command')
     executor.add_tool(_schema(
         'command_output', 'New output of a background job since the last call, with its status and exit code. '

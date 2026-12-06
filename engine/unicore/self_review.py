@@ -172,6 +172,17 @@ def turn_stats(messages):
 PERIODIC_TURNS = 6          # substantial messages without a marker word, then one look at the person's words
 
 
+def one_slot_server(profile):
+    ""
+    from urllib.parse import urlsplit
+    from .provider import is_loopback
+    try:
+        host = urlsplit(str(getattr(profile, 'base_url', '') or '')).hostname or ''
+    except ValueError:
+        return False
+    return is_loopback(host) and int(getattr(profile, 'slots', 1) or 1) <= 1
+
+
 def review_reason(stats, turn):
     """Why this turn deserves a review, or None: a plain answer or a memory-only turn needs none."""
     if turn.get('corrected'):
@@ -381,6 +392,11 @@ class BackgroundReview:
             stats = turn_stats(messages)
             reason = review_reason(stats, turn)
             if reason is None:
+                return
+            if reason in ('tools', 'long') and one_slot_server(self.profile):
+                # 6.12 (a friend's review): on one's own server with one slot the review's own prompt pushes the
+                # conversation out of the cache, and the person's next message is read from the start again; there
+                # the review runs for what teaches (corrections, errors, the person's words), not after every tool turn
                 return
             digest = build_digest(messages, previous, turn, self.memory, stats)
             if cancel.is_set():
