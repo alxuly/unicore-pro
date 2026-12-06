@@ -112,10 +112,41 @@ def set_value(key, value) -> None:
         os.replace(temporary, path)
 
 
-def output_limit(profile_value) -> int:
-    """The max_output a request uses: the setting when there is one, else the profile's."""
+# limit and saved it for good — above every later profile. Now: a thinking model on one's own server gets room from
+# the start (OUTPUT_FLOOR, the request then fits it into what the window leaves); a raise after a cut lives until the
+# process ends; a saved max_output below the floor (most likely an old raise) no longer holds a local model down.
+OUTPUT_FLOOR = 32768
+_session = {'raised': 0}
+CLOUD_HOSTS = ('api.openai.com', 'api.anthropic.com', 'openrouter.ai', 'api.groq.com', 'api.together.xyz',
+               'api.deepseek.com', 'integrate.api.nvidia.com', 'api.mistral.ai', 'generativelanguage.googleapis.com',
+               'api.fireworks.ai', 'api.x.ai', 'api.cerebras.ai', 'api.moonshot.ai', 'dashscope.aliyuncs.com')
+
+
+def cloud(base_url) -> bool:
+    """A hosted API with its own output caps (a limit above them is refused), not one's own server."""
+    from urllib.parse import urlsplit
+    try:
+        host = (urlsplit(str(base_url or '')).hostname or '').lower()
+    except ValueError:
+        return False
+    return any(host == item or host.endswith('.' + item) for item in CLOUD_HOSTS)
+
+
+def raise_for_session(value: int) -> None:
+    _session['raised'] = max(_session['raised'], int(value))
+
+
+def output_limit(profile_value, base_url=None) -> int:
+    """The max_output a request asks for (the request then keeps it inside what the context window leaves):
+    the person's own /settings value, else the larger of the profile's and this session's raise — and on one's own
+    server never below OUTPUT_FLOOR."""
     own = get('max_output')
-    return int(own) if own else int(profile_value or 4096)
+    profile = int(profile_value or 4096)
+    hosted = cloud(base_url) if base_url is not None else False
+    if own and (hosted or int(own) >= OUTPUT_FLOOR):
+        return max(int(own), _session['raised'])
+    value = max(profile, _session['raised'])
+    return value if hosted else max(value, OUTPUT_FLOOR)
 
 
 def request_timeout(profile_value) -> float:

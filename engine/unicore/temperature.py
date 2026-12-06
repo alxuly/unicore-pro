@@ -37,6 +37,11 @@ PRESETS = (
     (re.compile(r'qwen[-_ ]?3[._]8', re.IGNORECASE),
      {'temperature': 1.0, 'top_p': 0.95, 'top_k': 20, 'min_p': 0.0, 'presence_penalty': 0.0},
      {'temperature': 0.7, 'top_p': 0.8, 'top_k': 20, 'min_p': 0.0, 'presence_penalty': 1.5}, 'Qwen3.8'),
+    # Qwen4 and the newer Qwen3.x (6.12, a friend's review: Qwen4-35B-A3B on llama.cpp got the server's 0.8 / top_k 40
+    # and slipped into Chinese words; the authors' 1.0 / 0.95 / top_k 20 / min_p 0)
+    (re.compile(r'qwen[-_ ]?(?:3[._][5-79]|[4-9])(?![\d])', re.IGNORECASE),
+     {'temperature': 1.0, 'top_p': 0.95, 'top_k': 20, 'min_p': 0.0, 'presence_penalty': 0.0},
+     {'temperature': 0.7, 'top_p': 0.8, 'top_k': 20, 'min_p': 0.0, 'presence_penalty': 1.5}, 'Qwen4'),
     (re.compile(r'qwen[-_ ]?3(?![._]?\d)', re.IGNORECASE),
      {'temperature': 0.6, 'top_p': 0.95, 'top_k': 20, 'min_p': 0.0},
      {'temperature': 0.7, 'top_p': 0.8, 'top_k': 20, 'min_p': 0.0}, 'Qwen3'),
@@ -179,6 +184,8 @@ def sampling(messages, profile):
         chosen, reason = choose(messages)
         if base is not None:                     # around the model's own value: Qwen3.8 is made for 1.0
             chosen = round(min(HIGH, max(0.1, base + OFFSETS.get(reason, 0.0))), 2)
+            if base >= 0.9:                      # a thinking model near greedy loops in its reasoning (6.12)
+                chosen = max(0.6, chosen)
     else:
         chosen, reason = value, 'задана в настройках'
     with _lock:

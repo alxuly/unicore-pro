@@ -70,11 +70,19 @@ def _retry_after(error):
     return min(60.0, max(0.0, seconds)) if seconds is not None else None
 
 
+TEMPLATE_ERROR = re.compile(r'template|jinja|chat_template|enable_thinking|reasoning|raise_exception|'
+                            r'tool call|unexpected .* role|roles must alternate', re.IGNORECASE)
+
+
 def retry_delay(exc, attempt, streamed, since=None):
     """Seconds to wait before attempt+1, or None when the failure must not be retried. since: seconds from the
     first failure of this request (the patient series counts from it)."""
     if streamed or not isinstance(exc, ProviderError):
         return None
+    if exc.status == 500 and TEMPLATE_ERROR.search(str(exc)):
+        # 6.12 (review): a 500 from the chat template (llama.cpp: a reasoning level it does not know, a tool call it
+        # cannot render) repeats the same way every time — once more at most, not for half an hour
+        return RETRY_DELAYS[0] if attempt < 1 else None
     mode = _retry_mode()
     if mode == 'off':
         return None
@@ -384,8 +392,10 @@ class _Assembly:
         finish = choice.get('finish_reason')
         if finish is not None:
             if finish == 'length':
-                raise ProviderError('Provider completion was truncated by max_output (finish_reason=length'
+                cut = ProviderError('Provider completion was truncated by max_output (finish_reason=length'
                                     + (', reasoning used ' + str(self.reasoning_chars) + ' chars' if self.reasoning_chars else '') + ')')
+                cut.partial = ''.join(self.text)[-20000:]    # what came before the cut: the turn goes on from it
+                raise cut
             if finish not in ('stop', 'tool_calls'):
                 raise ProviderError('Provider completion was filtered or unsupported (finish_reason=' + _printable(finish, 24) + ')')
             self.finish = finish
@@ -515,9 +525,12 @@ class ChatCompletionsProvider:
         output = profile.max_output
         timeout = profile.timeout
         rage = getattr(self, 'follow_settings', False) and not everyday
-        if getattr(self, 'follow_settings', False):
+        if getattr(self, 'follow_settings', False) and not everyday:
             from .runtime_settings import output_limit, request_timeout
-            output, timeout = output_limit(output), request_timeout(timeout)
+            output, timeout = output_limit(output, profile.base_url), request_timeout(timeout)
+        elif getattr(self, 'follow_settings', False):
+            from .runtime_settings import request_timeout
+            timeout = request_timeout(timeout)
         payload = {'model': profile.model, 'messages': single_system(messages),
                    limit: output, 'stream': True}
         if profile.stream_usage:
@@ -536,8 +549,17 @@ class ChatCompletionsProvider:
                 payload.update(chosen)
                 self._temperature_sent = True
         self._rage_extra = False
+        self._limit_raised = output > int(profile.max_output or 0)
         try:
             data = json.dumps(payload, ensure_ascii=False, allow_nan=False).encode('utf-8')
+            # 6.12 (OpenCode): what the window leaves after this request (≈3 bytes a token, 15 % to spare), not more
+            window = int(getattr(profile, 'context_window', 0) or 0)
+            if window > 0:
+                room = int(window * 0.99 - len(data) / 3 * 1.15)
+                fitted = max(1024, min(output, room))
+                if fitted != output:
+                    output = payload[limit] = fitted
+                    data = json.dumps(payload, ensure_ascii=False, allow_nan=False).encode('utf-8')
             if rage:
                 # /rage (rage.py): the longest answer the window leaves room for, a longer wait, high reasoning effort
                 from . import rage as _rage
@@ -558,15 +580,17 @@ class ChatCompletionsProvider:
         prepared = self._prepare_request(messages, tools)
         extra = getattr(self, '_rage_extra', False)
         sent = getattr(self, '_temperature_sent', False)
+        raised = getattr(self, '_limit_raised', False)
         try:
             return self._complete_prepared(prepared, on_text)
         except ProviderError as exc:
-            # /rage asked for more than this server takes, or the model does not take a temperature (HTTP 400:
-            # refused before generating anything, so sending again repeats nothing): once more with the everyday
-            # limit and without the extra fields; a model that refused the temperature is not sent one again.
-            if not (extra or sent) or getattr(exc, 'status', None) != 400 or self.cancel_event.is_set():
+            # /rage asked for more than this server takes, a limit above the profile's was refused, or the model does
+            # not take a temperature (HTTP 400: refused before generating anything, so sending again repeats nothing):
+            # once more with the profile's limit and without the extra fields; a model that refused the temperature
+            # is not sent one again — only when the error names it (6.12: an overflow 400 is not about temperature).
+            if not (extra or sent or raised) or getattr(exc, 'status', None) != 400 or self.cancel_event.is_set():
                 raise
-            if sent:
+            if sent and re.search(r'temperat|top_p|top_k|min_p|sampling|penalt', str(exc), re.I):
                 from . import temperature as _temperature
                 _temperature.refused(self.profile)
         return self._complete_prepared(self._prepare_request(messages, tools, everyday=True), on_text)

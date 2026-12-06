@@ -74,7 +74,57 @@ def _under(path, parent):
         return False
 
 
-def _validate(value, schema):
+_TYPE_NAMES = {dict: 'object', list: 'array', str: 'string', bool: 'boolean', int: 'integer', float: 'number',
+               type(None): 'null'}
+
+
+def _kind_of(value):
+    return _TYPE_NAMES.get(type(value), type(value).__name__)
+
+
+def repair_arguments(value, schema):
+    """What a small model gets wrong in a call, put right before the check — only where the schema leaves one
+    reading (6.12, from OpenCode's tool-input-repair): "20" for an integer, "false" for a boolean, an object or array
+    sent as a JSON string, null or {} on an optional field, an unknown key of a closed object. Returns the value."""
+    kind = schema.get('type') if isinstance(schema, dict) else None
+    if kind in ('object', 'array') and isinstance(value, str):
+        try:
+            parsed = json.loads(value)
+        except ValueError:
+            parsed = None
+        if (kind == 'object' and isinstance(parsed, dict)) or (kind == 'array' and isinstance(parsed, list)):
+            value = parsed
+    if kind == 'integer' and isinstance(value, str) and re.fullmatch(r'\s*-?\d{1,15}\s*', value):
+        return int(value)
+    if kind == 'integer' and isinstance(value, float) and value.is_integer():
+        return int(value)
+    if kind == 'number' and isinstance(value, str) and re.fullmatch(r'\s*-?\d{1,15}(\.\d{1,15})?\s*', value):
+        return float(value) if '.' in value else int(value)
+    if kind == 'boolean' and isinstance(value, str) and value.strip().lower() in ('true', 'false'):
+        return value.strip().lower() == 'true'
+    if kind == 'array' and isinstance(value, list):
+        return [repair_arguments(item, schema.get('items', {})) for item in value]
+    if kind == 'object' and isinstance(value, dict):
+        props = schema.get('properties', {})
+        required = set(schema.get('required', ()))
+        fixed = {}
+        for key, item in value.items():
+            if key not in props:
+                if schema.get('additionalProperties') is False:
+                    continue                                   # a key the tool does not have: dropped
+                fixed[key] = item
+                continue
+            if key not in required and (item is None or item == {}) and props[key].get('type') != 'object':
+                continue                                       # «nothing» on an optional field: as if absent
+            fixed[key] = repair_arguments(item, props[key])
+        return fixed
+    return value
+
+
+def _validate(value, schema, path=''):
+    """The check of a call's arguments; the error names the field, what it expected and what came (6.12: a small
+    model that sent "timeout": "60" learns which field to fix)."""
+    where = path or 'arguments'
     kind = schema.get('type')
     valid = {'object': lambda: isinstance(value, dict),
              'array': lambda: isinstance(value, list),
@@ -84,31 +134,85 @@ def _validate(value, schema):
              'number': lambda: isinstance(value, (int, float)) and not isinstance(value, bool)
                        and math.isfinite(value)}
     if kind not in valid or not valid[kind]():
-        raise ToolError('invalid_arguments', 'Expected %s' % kind)
+        raise ToolError('invalid_arguments', '%s: expected %s, got %s' % (where, kind, _kind_of(value)))
     if kind == 'object':
-        if any(key not in value for key in schema.get('required', ())):
-            raise ToolError('invalid_arguments', 'Missing required argument')
+        missing = [key for key in schema.get('required', ()) if key not in value]
+        if missing:
+            raise ToolError('invalid_arguments', 'missing required argument%s: %s' % (
+                's' if len(missing) > 1 else '', ', '.join((path + '.' if path else '') + key for key in missing)))
         props = schema.get('properties', {})
-        if schema.get('additionalProperties') is False and any(key not in props for key in value):
-            raise ToolError('invalid_arguments', 'Unknown argument')
+        if schema.get('additionalProperties') is False:
+            unknown = [key for key in value if key not in props]
+            if unknown:
+                raise ToolError('invalid_arguments', 'unknown argument %s (this tool takes: %s)' % (
+                    ', '.join(repr(key) for key in unknown[:5]), ', '.join(props) or 'nothing'))
         for key, item in value.items():
             if key in props:
-                _validate(item, props[key])
+                _validate(item, props[key], (path + '.' if path else '') + key)
     elif kind == 'array':
         if len(value) < schema.get('minItems', 0) or len(value) > schema.get('maxItems', 10000):
-            raise ToolError('invalid_arguments', 'Array length outside bounds')
-        for item in value:
-            _validate(item, schema.get('items', {}))
+            raise ToolError('invalid_arguments', '%s: %d items, allowed %d–%d' % (
+                where, len(value), schema.get('minItems', 0), schema.get('maxItems', 10000)))
+        for number, item in enumerate(value):
+            _validate(item, schema.get('items', {}), '%s[%d]' % (where, number))
     elif kind == 'string':
         if len(value) < schema.get('minLength', 0) or len(value) > schema.get('maxLength', MAX_FILE_BYTES):
-            raise ToolError('invalid_arguments', 'String length outside bounds')
+            raise ToolError('invalid_arguments', '%s: %d characters, allowed %d–%d' % (
+                where, len(value), schema.get('minLength', 0), schema.get('maxLength', MAX_FILE_BYTES)))
         if '\x00' in value:
-            raise ToolError('invalid_arguments', 'NUL is not allowed')
+            raise ToolError('invalid_arguments', '%s: NUL is not allowed' % where)
     elif kind in ('number', 'integer'):
         if value < schema.get('minimum', -math.inf) or value > schema.get('maximum', math.inf):
-            raise ToolError('invalid_arguments', 'Number outside bounds')
+            raise ToolError('invalid_arguments', '%s: %s is outside %s–%s' % (
+                where, value, schema.get('minimum', '-inf'), schema.get('maximum', 'inf')))
     if 'enum' in schema and value not in schema['enum']:
-        raise ToolError('invalid_arguments', 'Unsupported value')
+        raise ToolError('invalid_arguments', '%s: %r is not one of %s' % (
+            where, value, ', '.join(repr(item) for item in schema['enum'][:12])))
+
+
+ALIASES = {
+    'bash': 'run_command', 'shell': 'run_command', 'sh': 'run_command', 'terminal': 'run_command', 'exec': 'run_command',
+    'execute': 'run_command', 'execute_command': 'run_command', 'run': 'run_command', 'run_shell': 'run_command',
+    'run_bash': 'run_command', 'cmd': 'run_command', 'command': 'run_command',
+    'cat': 'read_file', 'read': 'read_file', 'open_file': 'read_file', 'view': 'read_file', 'view_file': 'read_file',
+    'str_replace': 'edit_file', 'str_replace_editor': 'edit_file', 'apply_edit': 'edit_file', 'edit': 'edit_file',
+    'replace': 'edit_file', 'patch': 'edit_file', 'apply_patch': 'edit_file',
+    'write': 'write_file', 'create_file': 'write_file', 'save_file': 'write_file',
+    'grep': 'search_files', 'rg': 'search_files', 'search': 'search_files', 'find': 'search_files',
+    'ls': 'list_files', 'list_dir': 'list_files', 'list_directory': 'list_files', 'glob': 'list_files',
+}
+
+
+_MARKUP = re.compile(r'</parameter>\s*<parameter=|</parameter>\s*</function>')   # the seam of a swallowed argument
+
+
+def _tool_markup_check(arguments, path=''):
+    """llama.cpp #33752 (6.12, review): an empty parameter of a Qwen call can swallow the next one, and the call's own
+    markup (<parameter=…>, </parameter>) then lands in the text written to the file. Refused before anything is
+    written, with what to do instead."""
+    if isinstance(arguments, dict):
+        for key, value in arguments.items():
+            _tool_markup_check(value, (path + '.' if path else '') + key)
+    elif isinstance(arguments, list):
+        for number, value in enumerate(arguments):
+            _tool_markup_check(value, '%s[%d]' % (path, number))
+    elif isinstance(arguments, str) and _MARKUP.search(arguments):
+        raise ToolError('invalid_arguments', '%s contains tool-call markup (<parameter=…>, </parameter>): an empty '
+                        'argument swallowed the next one. Nothing was written. Call again; to delete text send '
+                        'new_text as an empty string in its own field, and put boolean fields first' % (path or 'arguments'))
+
+
+def unknown_tool_hint(name, available):
+    """What to call instead of a tool the model made up (6.12: `bash`, `str_replace`, `cat` from other agents)."""
+    names = [item for item in available if isinstance(item, str)]
+    want = ALIASES.get(str(name).strip().lower().replace('-', '_'))
+    if want in names:
+        return 'Use "%s" instead (call it with its own arguments).' % want
+    import difflib
+    close = difflib.get_close_matches(str(name), names, n=3, cutoff=0.6)
+    if close:
+        return 'Did you mean: %s? Use a tool from the available tool list.' % ', '.join(close)
+    return 'Please use a tool from the available tool list.'
 
 
 def apply_edits(text, edits):
@@ -324,7 +428,14 @@ class ToolExecutor:
             if not isinstance(name, str) or name not in self._tools:
                 raise ToolError('unknown_tool', 'Unknown tool')
             schema, handler = self._tools[name]
+            if isinstance(arguments, dict):
+                repaired = repair_arguments(arguments, schema['function']['parameters'])
+                if repaired != arguments:
+                    arguments.clear()
+                    arguments.update(repaired)
             _validate(arguments, schema['function']['parameters'])
+            if name in ('edit_file', 'write_file', 'multi_edit'):
+                _tool_markup_check(arguments)
             if self.cancel_event.is_set():
                 raise ToolError('cancelled', 'Tool execution cancelled')
             kind = self._permissions.get(name)
@@ -442,10 +553,19 @@ class ToolExecutor:
             error = {'code': 'tool_error', 'message': str(exc)[:1024]}
         except Exception:
             error = {'code': 'tool_error', 'message': 'Tool handler failed'}
+        if error['code'] == 'invalid_arguments':
+            try:
+                sent = json.dumps(arguments, ensure_ascii=False)
+            except (TypeError, ValueError):
+                sent = str(arguments)
+            error['message'] = 'Invalid arguments for tool "%s": %s. Arguments provided: %s. Update the arguments ' \
+                'and call the tool again.' % (name, error['message'], sent[:1500])
+        elif error['code'] == 'unknown_tool':
+            error['message'] = 'No tool named "%s" is available. %s' % (name, unknown_tool_hint(name, self._tools))
         result = {'ok': False, 'error': error}
         if error['code'] == 'cancelled':
             result['status'] = 'cancelled'
-        return json.dumps(result)
+        return _dumps(result)           # UTF-8 as the successful results: a hint in Cyrillic can be copied back
 
     def _excluded(self, path):
         if any(part in EXCLUDED for part in path.relative_to(self.root).parts):

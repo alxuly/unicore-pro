@@ -23,6 +23,17 @@ class ToolExecutionContext:
     call_id: str
 
 
+class _CallToRedo(Exception):
+    """A reply whose tool calls cannot run as written (a tool that does not exist, arguments that are not JSON): the
+    turn goes on — the model sees what was wrong as a note and calls again (6.12, OpenCode: an error of one call
+    is that call's result, never the end of the turn)."""
+
+    def __init__(self, content, problems):
+        super().__init__('; '.join(problems))
+        self.content = content
+        self.problems = problems
+
+
 class AgentError(RuntimeError):
     pass
 
@@ -247,7 +258,9 @@ class Agent:
             return profile
         if getattr(getattr(self, 'provider', None), 'follow_settings', False):
             from .runtime_settings import output_limit
-            output = min(output_limit(output), max(256, window // 2))   # the room an answer needs is kept free
+            # the room an answer needs is kept free: what was asked, but not more than a quarter of the window
+            # (6.12: the request itself fits its limit into what the window leaves — the 32k floor is not reserved)
+            output = min(output_limit(output, profile.get('base_url')), max(256, output, window // 4), max(256, window // 2))
         window = self._effective_window(profile)
         factor = max(1.0, factor)
         scaled = dict(profile)
@@ -618,6 +631,7 @@ class Agent:
         normalized = []
         arguments = []
         batch = set()
+        problems = []
         for call in calls:
             identifier = getattr(call, 'id', None)
             name = getattr(call, 'name', None)
@@ -626,12 +640,23 @@ class Agent:
             if identifier in used or identifier in batch:
                 raise AgentError('Provider reused a tool ID')
             if not isinstance(name, str) or not _TOOL_NAME.fullmatch(name) or name not in known:
-                raise AgentError('Provider requested an unknown or invalid tool')
-            args = _arguments(getattr(call, 'arguments', None))
+                from .tools import unknown_tool_hint
+                problems.append('No tool named "%s" is available. %s' % (str(name)[:80], unknown_tool_hint(name, sorted(known))))
+                continue
+            raw = getattr(call, 'arguments', None)
+            try:
+                args = _arguments(raw)
+            except AgentError as exc:
+                shown = raw[:2048] if isinstance(raw, str) else repr(raw)[:2048]
+                problems.append('The input of "%s" could not be parsed as a JSON object (%s), so the call was not '
+                                'executed. Reissue the call with valid JSON arguments. What you sent: %s' % (name, exc, shown))
+                continue
             batch.add(identifier)
             normalized.append({'id': identifier, 'type': 'function',
                                'function': {'name': name, 'arguments': call.arguments}})
             arguments.append(args)
+        if problems:
+            raise _CallToRedo(content, problems)
         used.update(batch)
         message = {'role': 'assistant', 'content': content}
         if normalized:
@@ -749,7 +774,17 @@ class Agent:
             from .secure import note as secure_note
             from .tone import note as tone_note
             style_state = getattr(self.memory, 'state', None) if getattr(self.memory, 'enabled', False) else None
-            text = '\n\n'.join(part for part in (secure_note(), tone_note(style_state), extreme_note(), rage_note()) if part)
+            text = '\n\n'.join(part for part in (secure_note(), extreme_note(), rage_note()) if part)
+            toned = tone_note(style_state)       # its counters grow with every message: at the end (6.12, the cache)
+            if toned:
+                from .tail_note import attach
+                noted = attach(request_messages, toned)
+                try:
+                    require_budget(noted, request_schemas, budget_profile)
+                except BudgetError:
+                    self._record('mode_note_skipped', {'reason': 'context_budget', 'note': 'tone'})
+                else:
+                    request_messages = noted
             if text and request_messages and request_messages[0].get('role') == 'system' \
                     and isinstance(request_messages[0].get('content'), str):
                 raged = [dict(request_messages[0], content=request_messages[0]['content'] + '\n\n' + text)] + list(request_messages[1:])
@@ -801,6 +836,8 @@ class Agent:
 
 
     def _run(self, prompt, *, goal_context=None):
+        self._redos = 0            # calls sent back to the model in this turn (_CallToRedo)
+        self._length_redos = 0     # answers cut at the output limit and continued in this turn
         if goal_context is not None:
             from .goal_run import GoalRunContext, _ISSUED
             if type(goal_context) is not GoalRunContext or goal_context not in _ISSUED:
@@ -961,6 +998,24 @@ class Agent:
                             raise
                         self._flush_text()
                     except ProviderError as exc:
+                        if ('truncated by max_output' in str(exc) and self._length_redos < 2 and routed is None
+                                and not self.cancel_event.is_set()):
+                            # 6.12 (OpenCode): an answer cut at the output limit is not the end of the turn — what came
+                            # is kept, the model is told to go on in smaller pieces; twice at most, then the error.
+                            self._length_redos += 1
+                            message = {'role': 'assistant', 'content': (getattr(exc, 'partial', '') or '…')[-20000:]}
+                            self._managed_guard()
+                            self.journal.provider_complete(self._owner, provider_action, message,
+                                                           {'turn': turn + 1, 'tool_count': 0, 'cut': True}, [])
+                            messages.append(message)
+                            note = {'role': 'user', 'content': '[unicore] Your last response hit the output token limit '
+                                    '(stop reason: length). Do not apologize, recap, or repeat yourself. Continue from where '
+                                    'you stopped and break the remaining work into smaller pieces (smaller tool calls, '
+                                    'shorter files per call).'}
+                            self._record('answer.cut', {'times': self._length_redos}, message=note)
+                            messages.append(note)
+                            self._notify('answer.cut', {'times': self._length_redos})
+                            continue
                         self._provider_failed(provider_action, exc)
                         raise
                     if not extended:     # image tokens are not bytes: they would skew the calibration
@@ -968,6 +1023,23 @@ class Agent:
                     self._cancelled()
                     try:
                         message, arguments = self._completion(response, used, request_schemas)
+                    except _CallToRedo as redo:
+                        # Nothing of this reply ran: its text stays, the model reads why and calls again (a turn).
+                        self._redos = getattr(self, '_redos', 0) + 1
+                        if self._redos > 6:
+                            self._provider_failed(provider_action, AgentError(str(redo)))
+                            raise AgentError('Provider requested an unknown or invalid tool: ' + str(redo)[:300]) from None
+                        message = {'role': 'assistant', 'content': redo.content or '…'}
+                        self._managed_guard()
+                        self.journal.provider_complete(self._owner, provider_action, message,
+                                                       {'turn': turn + 1, 'tool_count': 0, 'redo': True}, [])
+                        messages.append(message)
+                        note = {'role': 'user', 'content': '[unicore] Your tool call was not executed:\n- ' +
+                                '\n- '.join(redo.problems) + '\nFix it and call again; do not apologize or recap.'}
+                        self._record('tool_call.redo', {'problems': len(redo.problems)}, message=note)
+                        messages.append(note)
+                        self._notify('tool_call.redo', {'problems': list(redo.problems)})
+                        continue
                     except AgentError as exc:
                         # The reply arrived but cannot be accepted: same unknown outcome as a failed request,
                         # with the reason kept for /recover and the interface's recovery card.

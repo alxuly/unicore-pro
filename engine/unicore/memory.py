@@ -768,10 +768,12 @@ class AgentMemory:
         inferred = self.user_model.block() if self.user_model is not None else ''
         if inferred:
             content += '\n\n' + inferred           # after the explicit memory: lower priority (user_model.py)
-        if self.session_incidents:
-            content += '\n\n' + self.mistakes_block()
         view = [dict(messages[0], content=content)] + list(messages[1:])
-        return self.learned_view(self._with_lesson_note(view))
+        view = self.learned_view(self._with_lesson_note(view))
+        if self.session_incidents:          # changes as the session goes: at the end, the cached prefix stays (6.12)
+            from .tail_note import attach
+            view = attach(view, self.mistakes_block())
+        return view
 
     def anchor_view(self, view):
         """A long conversation: the memory is repeated next to the latest message of the person, in this request only

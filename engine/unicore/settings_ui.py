@@ -192,11 +192,12 @@ def _field(tui, title, hint, value, done):
 
 
 def raise_after_cut(tui, error_text) -> int | None:
-    """An answer hit max_output: the next limit (saved in /settings), or None when it stays as it is."""
+    """An answer hit max_output twice in a turn (the turn itself goes on after a cut, engine.py): the next limit for
+    this session (not saved: 6.12), or None when it stays as it is."""
     if 'truncated by max_output' not in str(error_text or ''):
         return None
     profile = _profile(tui)
-    current = rs.output_limit(getattr(profile, 'max_output', 4096))
+    current = rs.output_limit(getattr(profile, 'max_output', 4096), getattr(profile, 'base_url', None))
     window = getattr(profile, 'context_window', None)
     bigger = rs.raised_limit(current)
     if bigger is None:
@@ -205,8 +206,5 @@ def raise_after_cut(tui, error_text) -> int | None:
         bigger = min(bigger, max(current, window // 2))
     if bigger <= current:
         return None
-    try:
-        rs.set_value('max_output', bigger)
-    except (ValueError, OSError):
-        return None
+    rs.raise_for_session(bigger)          # until the process ends: never above a later, bigger profile for good
     return bigger

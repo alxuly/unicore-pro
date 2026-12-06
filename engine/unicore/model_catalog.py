@@ -416,7 +416,7 @@ def profile_for(row, current=None):
     window = row.context or (DEFAULT_WINDOW if local else REMOTE_DEFAULT_WINDOW)
     timeout = current.timeout if current is not None else 300.0
     return ModelProfile(model=row.text, base_url=row.base_url.rstrip('/'), api_key_env=row.key_env,
-                        context_window=window, max_output=min(8192, max(1024, window // 4)),
+                        context_window=window, max_output=min(32768, window, max(1024, window // 4)),
                         timeout=max(float(timeout), 120.0),
                         slots=max(3, current.slots if current is not None else 1))   # office executors in parallel
 

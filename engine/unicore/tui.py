@@ -3236,6 +3236,10 @@ class FullScreenTerminal(ViewMixin, AnnounceMixin, OfficeOfferMixin, QuestionsMi
             self._refresh_transcript()
         elif kind == 'context_compacted':
             self.notice('Контекст сокращён для запроса; полная история сохранена.')
+        elif kind == 'answer.cut':
+            self.notice('Ответ упёрся в лимит — модель продолжает частями (%s из 2).' % payload.get('times', 1))
+        elif kind == 'tool_call.redo':
+            self.notice('Вызов инструмента был с ошибкой — модель увидела, что не так, и повторяет.')
         elif kind in ('tool_intent', 'tool_result') or kind.startswith('ultra.') or kind in ('provider_start', 'completed', 'failed', 'cancelled', 'limited'):
             identifier = str(payload.get('session_id', ''))[:128]
             if kind == 'ultra.child_created':
