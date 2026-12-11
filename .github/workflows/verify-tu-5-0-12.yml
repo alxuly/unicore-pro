@@ -94,6 +94,57 @@ jobs:
               clean = subprocess.check_output([new_python, *cli, current_kit / 'start.py', 'unicore', '--version'],
                                               cwd=work, env=env, text=True, timeout=45)
               assert '5.0.12' in clean, clean
+              subprocess.run([new_python, *cli, '-c', '''
+          import base64, json, os, time
+          from pathlib import Path
+          from unittest.mock import patch
+          from unicore import runtime_settings, secure, secure_monitor
+          from unicore.mode_tools import ModeTools
+          from unicore.tools import ToolExecutor
+          from unicore_terminal.desktop import TerminalSession, command
+
+          state = Path(os.environ['UNICORE_HOME']) / 'activity-fixture'
+          state.mkdir(parents=True)
+          runtime_settings.load(state)
+          bare = ToolExecutor(Path.cwd())
+          bare._secure_tools_allowed = True
+          tools = ModeTools(bare)
+          names = lambda: {entry['function']['name'] for entry in tools.schemas()}
+          assert 'system_scan' not in names()
+          (state / 'settings.json').write_text(json.dumps({'secure': True}), encoding='utf-8')
+          with patch.object(secure_monitor, 'start'):
+              assert secure.is_on() and 'system_scan' in names()
+              (state / 'settings.json').write_text(json.dumps({'secure': False}), encoding='utf-8')
+              assert not secure.is_on() and 'system_scan' not in names()
+
+          shell = TerminalSession(command('shell'), Path.cwd(), 90, 25)
+          output = bytearray()
+          def read_until(predicate, label):
+              end = time.monotonic() + 25
+              while time.monotonic() < end:
+                  chunk = shell.read()
+                  output.extend(base64.b64decode(chunk['data']))
+                  if predicate(chunk):
+                      return
+                  time.sleep(.04)
+              raise AssertionError(label + ': ' + repr(bytes(output[-1400:])))
+          try:
+              windows = os.name == 'nt'
+              greet = "Write-Output ('TU_'+'READY')" if windows else 'echo TU_$(printf READY)'
+              finish = "Start-Sleep -Seconds 3; Write-Output ('TU_'+'FINISH')" if windows else 'sleep 3; echo TU_$(printf FINISH)'
+              shell.write(greet.encode() + bytes([13]))
+              read_until(lambda batch: b'TU_READY' in output, 'interactive prompt')
+              output.clear()
+              shell.write(finish.encode() + bytes([13]))
+              read_until(lambda batch: b']133;C' in output if windows else batch['busy'], 'command became active')
+              if windows:
+                  read_until(lambda batch: b'TU_FINISH' in output and b']133;D' in output[output.index(b'TU_FINISH'):], 'prompt reset activity')
+              else:
+                  read_until(lambda batch: b'TU_FINISH' in output and not batch['busy'], 'foreground process cleared')
+          finally:
+              shell.close()
+          print('PASS Secure synchronization and Shell activity boundaries')
+          '''], cwd=work, env=env, check=True, timeout=70)
               update = Path('Unicore-TU-5.0.12-' + os.environ['UPDATE_FILE'] + '-update.tar.gz').resolve()
               subprocess.run([old_python, *cli, '-c', '''
           import hashlib, io, json, os, shutil, sqlite3, subprocess, sys, urllib.error
