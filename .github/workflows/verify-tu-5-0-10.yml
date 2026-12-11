@@ -1,0 +1,92 @@
+name: TU 5.0.10 update smoke
+on:
+  push:
+    branches: [verify-tu-5-0-10]
+    paths: [.github/workflows/verify-tu-5-0-10.yml]
+permissions:
+  contents: read
+jobs:
+  update:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-latest
+            target: Windows-x64
+            installer: Windows-x64.zip
+          - runner: ubuntu-24.04
+            target: Linux-x64
+            installer: Linux.tar.gz
+          - runner: ubuntu-24.04-arm
+            target: Linux-arm64
+            installer: Linux.tar.gz
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 12
+    env:
+      INSTALLER: ${{ matrix.installer }}
+      EXPECTED_TARGET: ${{ matrix.target }}
+      UNICORE_TU_AUTOUPDATE: '0'
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Fetch the installer and exercise the public updater
+        shell: bash
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          import subprocess
+          import sys
+          import tarfile
+          import tempfile
+          from unittest.mock import patch
+          import urllib.request
+          import zipfile
+
+          version = '5.0.10'
+          base = f'https://github.com/alxuly/unicore-pro/releases/download/tu-v{version}'
+          installer = f'Unicore-TU-{version}-{os.environ["INSTALLER"]}'
+          with tempfile.TemporaryDirectory() as scratch:
+              root = Path(scratch)
+              incoming = root / installer
+              with urllib.request.urlopen(f'{base}/{installer}', timeout=60) as response:
+                  incoming.write_bytes(response.read())
+              if installer.endswith('.zip'):
+                  with zipfile.ZipFile(incoming) as archive:
+                      archive.extractall(root)
+              else:
+                  with tarfile.open(incoming, 'r:gz') as archive:
+                      archive.extractall(root, filter='data')
+              wheels = root / 'Unicore-TU' / 'wheels'
+              wheel, = wheels.glob('unicore_terminal-*.whl')
+              subprocess.run([sys.executable, '-m', 'pip', '--disable-pip-version-check', 'install',
+                              '--find-links', str(wheels), str(wheel)], check=True, timeout=360)
+
+              os.environ['UNICORE_TERMINAL_HOME'] = str(root / 'tu-state')
+              os.environ['UNICORE_HOME'] = str(root / 'agent-state')
+              from unicore_terminal import app_updates as updates
+              assert updates.PUBLIC
+              assert updates.target() == os.environ['EXPECTED_TARGET'], updates.target()
+              asset_version, remote = updates.find_release('alxuly/unicore-pro', '')
+              assert asset_version == version, (asset_version, remote['name'])
+              assert remote['name'] == f'Unicore-TU-{version}-{updates.target()}-update.tar.gz'
+              assert remote['digest'].startswith('sha256:')
+
+              # The first public release has no earlier public installer.
+              # Simulate only the calling version during the update check.
+              previous = '5.0.9'
+              active = updates.active
+              with (patch.object(updates, 'EDITION_VERSION', previous),
+                    patch.object(updates, 'active', side_effect=lambda: active(previous))):
+                  updater = updates.Updater()
+                  updater.run(True)
+                  print(updater.status(), flush=True)
+                  found = active(previous)
+                  assert found and found[0] == version, updater.status()
+              assert active(version) is None
+              kit = found[1]
+              subprocess.run([updates.interpreter(kit), '-I', '-B', kit / 'start.py', '--self-test'],
+                             check=True, timeout=150)
+              print(f'PASS {updates.target()}: download, checksum, runtime preparation, activation, startup')
+          PY
