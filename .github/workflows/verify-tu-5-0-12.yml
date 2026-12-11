@@ -1,0 +1,157 @@
+name: Verify TU 5.0.12 native packages
+on:
+  push:
+    branches: [verify-tu-5-0-12]
+    paths: [.github/workflows/verify-tu-5-0-12.yml]
+permissions:
+  contents: read
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-latest
+            target: Windows-x64
+            installer: Windows-x64.zip
+            update: Windows-x64
+          - runner: ubuntu-24.04
+            target: Linux-x64
+            installer: Linux.tar.gz
+            update: Linux-x64
+          - runner: ubuntu-24.04-arm
+            target: Linux-arm64
+            installer: Linux.tar.gz
+            update: Linux-x64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 12
+    env:
+      INSTALLER: ${{ matrix.installer }}
+      EXPECTED_TARGET: ${{ matrix.target }}
+      UPDATE_FILE: ${{ matrix.update }}
+      UNICORE_TU_AUTOUPDATE: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Fresh launch, rejected downloads, update and conversation recovery
+        shell: bash
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          import shutil
+          import subprocess
+          import tarfile
+          import tempfile
+          from urllib.request import urlopen
+          import zipfile
+
+          def unpack(path, destination):
+              destination.mkdir()
+              if path.suffix == '.zip':
+                  with zipfile.ZipFile(path) as archive:
+                      assert archive.testzip() is None
+                      archive.extractall(destination)
+              else:
+                  with tarfile.open(path) as archive:
+                      archive.extractall(destination, filter='data')
+              return destination / 'Unicore-TU'
+
+          def prepare(kit):
+              if os.name == 'nt':
+                  command = ['powershell.exe', '-NoProfile', '-File', str(kit / 'launch.ps1')]
+                  interpreter = kit / 'python/python.exe'
+              else:
+                  command = ['sh', str(kit / 'Unicore-TU')]
+                  interpreter = kit / 'python/bin/python3.13'
+              subprocess.run([*command, '--prepare-update'], cwd=kit, check=True, timeout=390)
+              return interpreter
+
+          with tempfile.TemporaryDirectory() as temp:
+              root = Path(temp)
+              suffix = os.environ['INSTALLER']
+              previous_name = 'Unicore-TU-5.0.11-' + suffix
+              candidate_name = 'Unicore-TU-5.0.12-' + suffix
+              base = 'https://github.com/alxuly/unicore-pro/releases/download/tu-v5.0.11/'
+              previous_archive = root / previous_name
+              with urlopen(base + previous_name, timeout=90) as source, previous_archive.open('wb') as out:
+                  shutil.copyfileobj(source, out)
+              previous_kit = unpack(previous_archive, root / 'old')
+              current_kit = unpack(Path(candidate_name).resolve(), root / 'clean')
+              old_python = prepare(previous_kit)
+              new_python = prepare(current_kit)
+              cli = ['-I', '-B']
+              work = root / 'project'
+              work.mkdir()
+              env = dict(os.environ, HOME=temp, USERPROFILE=temp, UNICORE_HOME=str(root / 'core'),
+                         UNICORE_TERMINAL_HOME=str(root / 'tu'), UNICORE_TU_KIT=str(previous_kit))
+              subprocess.run([new_python, *cli, current_kit / 'start.py', '--self-test'],
+                             check=True, cwd=work, timeout=150, env=env)
+              clean = subprocess.check_output([new_python, *cli, current_kit / 'start.py', 'unicore', '--version'],
+                                              cwd=work, env=env, text=True, timeout=45)
+              assert '5.0.12' in clean, clean
+              update = Path('Unicore-TU-5.0.12-' + os.environ['UPDATE_FILE'] + '-update.tar.gz').resolve()
+              subprocess.run([old_python, *cli, '-c', '''
+          import hashlib, io, json, os, shutil, sqlite3, subprocess, sys, urllib.error
+          from pathlib import Path
+          from unittest.mock import patch
+          from unicore_terminal import app_updates as updates
+          from unicore.sessions import SessionStore
+          update, kit, root = map(Path, sys.argv[1:])
+          assert updates.target() == os.environ['EXPECTED_TARGET']
+          assert updates.EDITION_VERSION == '5.0.11'
+          state = root / 'core/state'
+          state.mkdir(parents=True, exist_ok=True)
+          settings = state / 'settings.json'
+          settings.write_text(json.dumps({'max_turns': 17}), encoding='utf-8')
+          profiles = state / 'work-profiles.sqlite3'
+          with sqlite3.connect(profiles) as connection:
+              connection.execute('CREATE TABLE profiles (name TEXT PRIMARY KEY, settings TEXT NOT NULL)')
+              connection.execute('INSERT INTO profiles VALUES (?,?)', ('Fixture', settings.read_text()))
+          sessions = state / 'sessions.sqlite3'
+          with SessionStore(sessions) as store:
+              session_id = store.create(root / 'project', {})
+          canonical_name = 'Unicore-TU-5.0.12-' + updates.target() + '-update.tar.gz'
+          # Both Linux names are copies of the same architecture-selecting bootstrap archive.
+          if update.name != canonical_name:
+              replacement = root / canonical_name
+              shutil.copy2(update, replacement)
+              update = replacement
+          with update.open('rb') as contents:
+              digest = hashlib.file_digest(contents, 'sha256').hexdigest()
+          asset = dict(id=1, name=canonical_name, state='uploaded', size=update.stat().st_size, digest='sha256:' + digest)
+          releases = json.dumps([dict(tag_name=updates.TAG_PREFIX + '5.0.12', assets=[asset])]).encode()
+          def launch(expected):
+              output = subprocess.check_output([sys.executable, '-I', '-B', kit / 'start.py', 'unicore', '--version'],
+                                               text=True, timeout=60)
+              assert expected in output, output
+          def respond(request, **kwargs):
+              if mode == 'denied':
+                  raise urllib.error.HTTPError(request.full_url, 403, 'fixture', {}, None)
+              if '/releases/assets/' in request.full_url:
+                  return io.BytesIO(b'truncated') if mode == 'truncated' else update.open('rb')
+              return io.BytesIO(releases)
+          updater = updates.Updater()
+          launch('5.0.11')
+          with patch('urllib.request.build_opener') as opener:
+              opener.return_value.open.side_effect = respond
+              for mode in ('denied', 'truncated'):
+                  updater.run(manual=True)
+                  assert updates.active() is None, updater.status()
+                  launch('5.0.11')
+              mode = 'complete'
+              updater.run(manual=True)
+          assert updates.active() and updates.active()[0] == '5.0.12', updater.status()
+          launch('5.0.12')
+          assert json.loads(settings.read_text())['max_turns'] == 17
+          with sqlite3.connect(profiles) as connection:
+              assert json.loads(connection.execute('SELECT settings FROM profiles').fetchone()[0])['max_turns'] == 17
+          with sqlite3.connect(sessions) as connection:
+              assert session_id in {row[0] for row in connection.execute('SELECT * FROM v2_sessions')}
+          print('PASS ' + updates.target() + ' fresh startup, update, preserved settings, profiles and sessions')
+          ''', str(update), str(previous_kit), str(root)], cwd=work, env=env, check=True, timeout=600)
+          PY
