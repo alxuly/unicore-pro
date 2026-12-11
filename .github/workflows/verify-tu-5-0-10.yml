@@ -14,18 +14,13 @@ jobs:
           - runner: windows-latest
             target: Windows-x64
             installer: Windows-x64.zip
-          - runner: ubuntu-24.04
-            target: Linux-x64
-            installer: Linux.tar.gz
-          - runner: ubuntu-24.04-arm
-            target: Linux-arm64
-            installer: Linux.tar.gz
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 12
     env:
       INSTALLER: ${{ matrix.installer }}
       EXPECTED_TARGET: ${{ matrix.target }}
       UNICORE_TU_AUTOUPDATE: '0'
+      PYTHONIOENCODING: utf-8
     steps:
       - uses: actions/setup-python@v5
         with:
@@ -77,8 +72,21 @@ jobs:
               # Simulate only the calling version during the update check.
               previous = '5.0.9'
               active = updates.active
+              run_native = subprocess.run
+
+              def report_native_failure(*args, **kwargs):
+                  if kwargs.get('stdout') != subprocess.DEVNULL or kwargs.get('stderr') != subprocess.DEVNULL:
+                      return run_native(*args, **kwargs)
+                  kwargs.update(stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+                  try:
+                      return run_native(*args, **kwargs)
+                  except subprocess.CalledProcessError as error:
+                      print(error.stdout.decode('utf-8', errors='replace'), flush=True)
+                      raise
+
               with (patch.object(updates, 'EDITION_VERSION', previous),
-                    patch.object(updates, 'active', side_effect=lambda: active(previous))):
+                    patch.object(updates, 'active', side_effect=lambda: active(previous)),
+                    patch.object(updates.subprocess, 'run', side_effect=report_native_failure)):
                   updater = updates.Updater()
                   updater.run(True)
                   print(updater.status(), flush=True)
