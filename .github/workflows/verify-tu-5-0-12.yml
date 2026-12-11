@@ -117,6 +117,22 @@ jobs:
               (state / 'settings.json').write_text(json.dumps({'secure': False}), encoding='utf-8')
               assert not secure.is_on() and 'system_scan' not in names()
 
+          from types import SimpleNamespace
+          from unicore.btw import SideQuestion
+          from unicore.config import ModelProfile
+          from unicore.provider import Completion
+          raw = Completion('Working.<tool_call><function=run_command><parameter=command>fixture</parameter></function></tool_call>')
+          clean = Completion('The step is running, with no verified ETA.')
+          with patch('unicore.btw.clean_reply', wraps=__import__('unicore.btw', fromlist=['clean_reply']).clean_reply) as checked:
+              from unittest.mock import Mock
+              scripted = Mock(complete=Mock(side_effect=[raw, clean]))
+              profile = ModelProfile('test', 'http://127.0.0.1:9/v1', context_window=32768)
+              side = SideQuestion(SimpleNamespace(load=lambda _: {'messages': []}), 'fixture', profile, lambda *a, **k: scripted)
+              assert side.ask('How long?') == clean.content
+              assert checked.call_count == 2
+              assert all(call.args[1] == [] for call in scripted.complete.call_args_list)
+          print('PASS side chat strips tool text and retries without tools')
+
           shell = TerminalSession(command('shell'), Path.cwd(), 90, 25)
           output = bytearray()
           def read_until(predicate, label):
